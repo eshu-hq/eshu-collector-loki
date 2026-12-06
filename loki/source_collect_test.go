@@ -197,9 +197,7 @@ func TestCollectEmitsValidatorCleanResult(t *testing.T) {
 	if got.Generation.ID != "loki:generation-7" {
 		t.Errorf("Generation.ID = %q, want claim generation", got.Generation.ID)
 	}
-	if got.Generation.FreshnessHint != "loki_observed_metadata" {
-		t.Errorf("FreshnessHint = %q, want loki_observed_metadata", got.Generation.FreshnessHint)
-	}
+	assertSHA256FreshnessHint(t, got.Generation.FreshnessHint)
 	for _, fact := range got.Facts {
 		if fact.SourceRef.ScopeID != "loki:tenant:prod" {
 			t.Errorf("fact %q scope = %q, want loki:tenant:prod", fact.Kind, fact.SourceRef.ScopeID)
