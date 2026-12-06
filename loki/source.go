@@ -141,6 +141,10 @@ func (s *ClaimedSource) Collect(
 	if err != nil {
 		return collector.Result{}, err
 	}
+	freshnessHint, err := contentFreshnessHint(facts)
+	if err != nil {
+		return collector.Result{}, fmt.Errorf("loki freshness hint: %w", err)
+	}
 	s.recordFacts(target.config, facts)
 	s.recordRedactions(target.config, result.Stats.Redactions)
 	s.recordRateLimits(target.config, result.Stats.RateLimits)
@@ -148,7 +152,7 @@ func (s *ClaimedSource) Collect(
 	s.recordStale(target.config, result.Stats.Stale)
 	s.recordHighCardinality(target.config, result.Stats.HighCardinalityRejected)
 	s.recordFetch(target.config, "success", startedAt)
-	return s.result(claim, observedAt, result.Stats, len(result.Warnings), facts), nil
+	return s.result(claim, observedAt, freshnessHint, result.Stats, len(result.Warnings), facts), nil
 }
 
 // result assembles the wire Result. A partial or truncated read stays a
@@ -157,6 +161,7 @@ func (s *ClaimedSource) Collect(
 func (s *ClaimedSource) result(
 	claim collector.Claim,
 	observedAt time.Time,
+	freshnessHint string,
 	stats CollectionStats,
 	warningCount int,
 	facts []collector.Fact,
@@ -179,7 +184,7 @@ func (s *ClaimedSource) result(
 		Generation: collector.Generation{
 			ID:            claim.GenerationID,
 			ObservedAt:    observedAt,
-			FreshnessHint: "loki_observed_metadata",
+			FreshnessHint: freshnessHint,
 		},
 		Facts:    facts,
 		Statuses: statuses,

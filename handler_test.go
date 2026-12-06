@@ -47,6 +47,12 @@ func TestHandleServesACompleteResult(t *testing.T) {
 	if summary.FreshnessHint == "" || summary.ResultBytes == 0 {
 		t.Errorf("summary = %+v, want freshness and byte size", summary)
 	}
+	if summary.FreshnessHint != result.Generation.FreshnessHint {
+		t.Errorf("summary freshness_hint = %q, want result freshness_hint %q", summary.FreshnessHint, result.Generation.FreshnessHint)
+	}
+	if !strings.HasPrefix(summary.FreshnessHint, "sha256:") || summary.FreshnessHint == "loki_observed_metadata" {
+		t.Errorf("summary freshness_hint = %q, want sha256 content digest", summary.FreshnessHint)
+	}
 	report, err := sdk.NewValidator(Contract()).ValidateResult(result)
 	if err != nil {
 		t.Fatalf("ValidateResult(result) error = %v, want validator-clean output", err)
@@ -169,6 +175,52 @@ func TestHandleFailsTerminalOnOversizedResult(t *testing.T) {
 	result, summary := testHandler(nil).Handle(context.Background(), request)
 	if result.State != sdk.ResultTerminal || summary.FailureClass != FailureClassResultTooLarge {
 		t.Errorf("oversized = %q/%q, want terminal result_too_large", result.State, summary.FailureClass)
+	}
+}
+
+// TestHandleFreshnessHintReflectsObservedContent proves Handler.Handle
+// propagates a deterministic content-digest FreshnessHint to both the wire
+// Result and stderr Summary: identical observations across runs share a hint,
+// and observed metadata drift changes it.
+func TestHandleFreshnessHintReflectsObservedContent(t *testing.T) {
+	t.Parallel()
+
+	snap1 := testSnapshot()
+	snap2 := testSnapshot()
+	snap2.ObservedAt = snap1.ObservedAt.Add(3 * time.Hour)
+
+	drifted := testSnapshot()
+	drifted.Signals = append(drifted.Signals, loki.LogSignal{
+		ProviderObjectID: "sig-2",
+		SignalKind:       loki.SignalKindSeries,
+		Outcome:          loki.OutcomeObserved,
+		FreshnessState:   loki.FreshnessCurrent,
+	})
+
+	runHandle := func(snap loki.CollectionResult, generationID string) (sdk.Result, Summary) {
+		factory := func(loki.TargetConfig) (loki.EvidenceClient, error) {
+			return stubClient{result: snap}, nil
+		}
+		req := testRequest(testConfig(testBaseURL, nil))
+		req.Claim.GenerationID = generationID
+		return testHandler(factory).Handle(context.Background(), req)
+	}
+
+	res1, sum1 := runHandle(snap1, "generation-1")
+	res2, sum2 := runHandle(snap2, "generation-2")
+	res3, sum3 := runHandle(drifted, "generation-3")
+
+	if res1.Generation.FreshnessHint != sum1.FreshnessHint {
+		t.Fatalf("result/summary hint mismatch: %q vs %q", res1.Generation.FreshnessHint, sum1.FreshnessHint)
+	}
+	if res1.Generation.FreshnessHint != res2.Generation.FreshnessHint {
+		t.Fatalf("unchanged snapshot hint drifted: %q vs %q", res1.Generation.FreshnessHint, res2.Generation.FreshnessHint)
+	}
+	if sum1.FreshnessHint != sum2.FreshnessHint {
+		t.Fatalf("unchanged summary hint drifted: %q vs %q", sum1.FreshnessHint, sum2.FreshnessHint)
+	}
+	if res1.Generation.FreshnessHint == res3.Generation.FreshnessHint || sum1.FreshnessHint == sum3.FreshnessHint {
+		t.Fatalf("drifted snapshot kept stale hint %q", res1.Generation.FreshnessHint)
 	}
 }
 
