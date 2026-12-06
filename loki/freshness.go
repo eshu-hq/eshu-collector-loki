@@ -82,13 +82,18 @@ func contentFreshnessHint(facts []collector.Fact) (string, error) {
 }
 
 func digestStableKey(fact collector.Fact) string {
-	genID := strings.TrimSpace(fact.SourceRef.GenerationID)
-	if genID == "" {
+	rawGenID := fact.SourceRef.GenerationID
+	trimmedGenID := strings.TrimSpace(rawGenID)
+	if trimmedGenID == "" {
 		return fact.StableKey
 	}
-	prefix := fact.Kind + ":" + genID + ":"
-	if trimmed, ok := strings.CutPrefix(fact.StableKey, prefix); ok {
-		return trimmed
+	if stripped, ok := strings.CutPrefix(fact.StableKey, fact.Kind+":"+rawGenID+":"); ok {
+		return stripped
+	}
+	if trimmedGenID != rawGenID {
+		if stripped, ok := strings.CutPrefix(fact.StableKey, fact.Kind+":"+trimmedGenID+":"); ok {
+			return stripped
+		}
 	}
 	return fact.StableKey
 }

@@ -404,3 +404,36 @@ func TestClaimedSourceSkipsDisabledTargets(t *testing.T) {
 		t.Fatal("NewClaimedSource() error = nil, want no enabled target error")
 	}
 }
+
+func TestCollectFreshnessHintIgnoresPaddedGenerationID(t *testing.T) {
+	t.Parallel()
+
+	source := testSource(t, &stubEvidenceClient{result: stubSnapshot()})
+	paddedClaim := parityTestClaim(t, testClaimSpec{GenerationID: " gen-1 "})
+	plainClaim := parityTestClaim(t, testClaimSpec{GenerationID: "gen-2"})
+
+	paddedResult, err := source.Collect(context.Background(), paddedClaim, testGrant())
+	if err != nil {
+		t.Fatalf("Collect(padded) error = %v, want nil", err)
+	}
+	plainResult, err := source.Collect(context.Background(), plainClaim, testGrant())
+	if err != nil {
+		t.Fatalf("Collect(plain) error = %v, want nil", err)
+	}
+	if paddedResult.Generation.FreshnessHint != plainResult.Generation.FreshnessHint {
+		t.Fatalf(
+			"padded generation_id changed FreshnessHint: padded=%q plain=%q",
+			paddedResult.Generation.FreshnessHint,
+			plainResult.Generation.FreshnessHint,
+		)
+	}
+
+	trimmedFallback := collector.Fact{
+		Kind:      KindObservedLogSignal,
+		StableKey: KindObservedLogSignal + ":gen-1:hash-1",
+		SourceRef: collector.SourceRef{GenerationID: " gen-1 "},
+	}
+	if got := digestStableKey(trimmedFallback); got != "hash-1" {
+		t.Fatalf("digestStableKey(trimmed fallback) = %q, want %q", got, "hash-1")
+	}
+}
