@@ -262,3 +262,172 @@ func TestSanitizeURIAndLogQLAndText(t *testing.T) {
 		t.Error("isSensitiveQueryKey(blank) = true, want false")
 	}
 }
+
+func TestSanitizeLogQLQuantifiersEscapesAndPostPipeCanaries(t *testing.T) {
+	t.Parallel()
+
+	t.Run("regex quantifier inside selector preserves extraction and redacts denied matchers", func(t *testing.T) {
+		t.Parallel()
+
+		raw := `sum(rate({app="checkout", pod=~"web-[0-9]{4}", namespace="payments", user_id="CANARY-QUANTIFIER-USER"}[5m]))`
+		expr, refs, redacted := sanitizeLogQL(raw, defaultAllowedLabelMap())
+		if !redacted {
+			t.Fatal("sanitizeLogQL() redacted = false, want true")
+		}
+		for _, canary := range []string{"web-[0-9]{4}", "CANARY-QUANTIFIER-USER"} {
+			if strings.Contains(expr, canary) {
+				t.Fatalf("sanitizeLogQL() leaked %q in %q", canary, expr)
+			}
+		}
+		wantRefs := []observabilityv1.LabelValueSet{
+			{Name: "app", Values: []string{"checkout"}},
+			{Name: "namespace", Values: []string{"payments"}},
+		}
+		if !reflect.DeepEqual(refs, wantRefs) {
+			t.Fatalf("referenced_labels = %#v, want %#v", refs, wantRefs)
+		}
+	})
+
+	t.Run("escaped quotes and backtick raw strings inside selector", func(t *testing.T) {
+		t.Parallel()
+
+		raw := "{app=\"checkout\", pod=~\"web-\\\"[0-9]{2,4}\\\"\", user_id=`CANARY-BACKTICK-{99}`}"
+		expr, refs, redacted := sanitizeLogQL(raw, defaultAllowedLabelMap())
+		if !redacted {
+			t.Fatal("sanitizeLogQL() redacted = false, want true")
+		}
+		for _, canary := range []string{"web-", "CANARY-BACKTICK"} {
+			if strings.Contains(expr, canary) {
+				t.Fatalf("sanitizeLogQL() leaked %q in %q", canary, expr)
+			}
+		}
+		wantRefs := []observabilityv1.LabelValueSet{{Name: "app", Values: []string{"checkout"}}}
+		if !reflect.DeepEqual(refs, wantRefs) {
+			t.Fatalf("referenced_labels = %#v, want %#v", refs, wantRefs)
+		}
+	})
+
+	t.Run("post-pipe LogQL label filters redact denied and non-allowlisted matchers", func(t *testing.T) {
+		t.Parallel()
+
+		raw := `{app="checkout"} | json | user_id="CANARY-PIPE-USER" | custom_field=~"CANARY-PIPE-CUSTOM-[0-9]{3}" | pod!=` + "`CANARY-PIPE-POD`"
+		expr, refs, redacted := sanitizeLogQL(raw, defaultAllowedLabelMap())
+		if !redacted {
+			t.Fatal("sanitizeLogQL() redacted = false, want true")
+		}
+		for _, canary := range []string{"CANARY-PIPE-USER", "CANARY-PIPE-CUSTOM", "CANARY-PIPE-POD"} {
+			if strings.Contains(expr, canary) {
+				t.Fatalf("sanitizeLogQL() leaked %q in %q", canary, expr)
+			}
+		}
+		if !strings.Contains(expr, `app="checkout"`) {
+			t.Fatalf("sanitizeLogQL() dropped allowlisted selector matcher in %q", expr)
+		}
+		wantRefs := []observabilityv1.LabelValueSet{{Name: "app", Values: []string{"checkout"}}}
+		if !reflect.DeepEqual(refs, wantRefs) {
+			t.Fatalf("referenced_labels = %#v, want %#v", refs, wantRefs)
+		}
+	})
+}
+
+func TestActiveAlertCanaryInAlertNameSeverityAndEnvelope(t *testing.T) {
+	t.Parallel()
+
+	alert, redacted := normalizeActiveAlert(alertResource{
+		Labels: map[string]string{
+			"alertname": "LeakFor canary-alert@secret.example.com",
+			"severity":  "Bearer CANARY-SEV-TOKEN-999",
+			"service":   "checkout",
+		},
+		State:        "firing",
+		GroupName:    "checkout.rules",
+		GeneratorURL: "https://u:CANARY-GEN@loki.example.test/graph?token=CANARY-Q",
+	}, defaultAllowedLabelMap())
+	if !redacted {
+		t.Fatal("normalizeActiveAlert() redacted = false, want true")
+	}
+	if alert.RuleName != "" {
+		t.Fatalf("normalizeActiveAlert() leaked email in RuleName: %q", alert.RuleName)
+	}
+	if alert.Severity != "" {
+		t.Fatalf("normalizeActiveAlert() leaked credential in Severity: %q", alert.Severity)
+	}
+
+	// Defense-in-depth directly on NewActiveAlertEnvelope.
+	env, err := NewActiveAlertEnvelope(testEnvelopeContext(), ActiveAlert{
+		AlertUID:              "alert-canary",
+		RuleName:              "Alert canary-rule@secret.example.com",
+		GroupName:             "Group ghp_CANARYGROUPTOKEN123456",
+		State:                 "Bearer CANARY-STATE-TOKEN",
+		Severity:              "password=CANARY-SEV-PASS",
+		SanitizedGeneratorURL: "https://u:CANARY-ENV-PASS@loki.example.test/g?token=CANARY-ENV-TOK",
+	})
+	if err != nil {
+		t.Fatalf("NewActiveAlertEnvelope() error = %v", err)
+	}
+	assertPayload(t, env, "alert_redacted", true)
+	assertPayloadForbidden(t, env,
+		"canary-rule@secret.example.com",
+		"ghp_CANARYGROUPTOKEN123456",
+		"CANARY-STATE-TOKEN",
+		"CANARY-SEV-PASS",
+		"CANARY-ENV-PASS",
+		"CANARY-ENV-TOK",
+	)
+
+	// GeneratorURL-only redaction also sets alert_redacted=true.
+	genOnly, err := NewActiveAlertEnvelope(testEnvelopeContext(), ActiveAlert{
+		AlertUID:              "alert-gen-only",
+		RuleName:              "HighLogErrors",
+		State:                 "firing",
+		SanitizedGeneratorURL: "https://u:CANARY-PASS@loki.example.test/graph?token=CANARY-TOK",
+	})
+	if err != nil {
+		t.Fatalf("NewActiveAlertEnvelope(genOnly) error = %v", err)
+	}
+	assertPayload(t, genOnly, "alert_redacted", true)
+}
+
+func TestObservedRuleEnvelopeRedactsRawLogQLDirectCall(t *testing.T) {
+	t.Parallel()
+
+	env, err := NewObservedRuleEnvelope(testEnvelopeContext(), Rule{
+		ProviderObjectID: "prod/checkout.rules:DirectRule",
+		Namespace:        "prod",
+		GroupName:        "checkout.rules",
+		RuleName:         "DirectRule",
+		RuleType:         RuleTypeAlerting,
+		Expression:       `{app="checkout", pod="CANARY-DIRECT-POD"} | json | user_id="CANARY-DIRECT-USER"`,
+	})
+	if err != nil {
+		t.Fatalf("NewObservedRuleEnvelope() error = %v", err)
+	}
+	assertPayload(t, env, "query_redacted", true)
+	assertPayloadForbidden(t, env, "CANARY-DIRECT-POD", "CANARY-DIRECT-USER")
+}
+
+func TestLabelValuesEndpointGuardRejectsTraversalSegments(t *testing.T) {
+	t.Parallel()
+
+	badEndpoints := []string{
+		"/loki/api/v1/label//values",
+		"/loki/api/v1/label/./values",
+		"/loki/api/v1/label/../values",
+		"/loki/api/v1/label/../../query_range/values",
+		"/loki/api/v1/label/a/b/values",
+		"/loki/api/v1/label/..%2fquery/values",
+		"/loki/api/v1/label/%2e%2e/values",
+		"/loki/api/v1/label/values",
+	}
+	for _, endpoint := range badEndpoints {
+		if got := lokiOperationForEndpoint(endpoint); got != "" {
+			t.Errorf("lokiOperationForEndpoint(%q) = %q, want empty (rejected)", endpoint, got)
+		}
+		if isAllowedMetadataEndpoint(endpoint) {
+			t.Errorf("isAllowedMetadataEndpoint(%q) = true, want false", endpoint)
+		}
+	}
+	if got := lokiOperationForEndpoint("/loki/api/v1/label/service_name/values"); got != "list_label_values" {
+		t.Errorf("lokiOperationForEndpoint(valid) = %q, want list_label_values", got)
+	}
+}

@@ -26,7 +26,7 @@ Copy [config.example.yaml](../../config.example.yaml), name your Loki target und
 
 ## 4. Grants before activation
 
-All four fact kinds belong to Eshu core, so the host wants a live producer grant per kind before it activates the component. [grant.example.json](../../grant.example.json) lists the four. Details sit in [Configuration](../reference/configuration.md).
+All five fact kinds belong to Eshu core, so the host wants a live producer grant per kind before it activates the component. [grant.example.json](../../grant.example.json) lists all five. Details sit in [Configuration](../reference/configuration.md).
 
 ## Where next
 

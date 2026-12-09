@@ -29,7 +29,7 @@ type producerGrant struct {
 // TestGrantExampleCoversEveryCoreKindAndNothingElse proves grant.example.json
 // carries exactly the emission-edge coverage the manifest needs.
 //
-// The manifest owns the full four-kind emission since the eshu-hq/eshu#9202
+// The manifest owns the full five-kind emission since the eshu-hq/eshu#9202
 // arbiter verdict (satellite release v0.1.2). The grants must therefore
 // cover every manifest kind at the manifest's versions. Every grant kind
 // must still sit inside grant.CoveredKinds: nothing outside the

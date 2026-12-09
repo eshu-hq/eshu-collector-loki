@@ -27,10 +27,16 @@ func NewActiveAlertEnvelope(ctx EnvelopeContext, alert ActiveAlert) (collector.F
 	observedAt := normalizedObservedAt(ctx.ObservedAt)
 	payload := basePayload(ctx, OutcomeObserved, FreshnessCurrent)
 	payload["resource_class"] = ResourceClassActiveAlert
-	safeLabels, labelsRedacted := filterStringRuleLabels(alert.Labels, defaultAllowedLabelMap())
+	allowed := resolveAllowedLabels(ctx.AllowedLabels)
+	safeLabels, labelsRedacted := filterStringRuleLabels(alert.Labels, allowed)
 	safeAnnotations, annotationsRedacted := filterStringAnnotations(alert.Annotations)
 	sanitizedGenURL := sanitizeURI(alert.SanitizedGeneratorURL)
-	if labelsRedacted || annotationsRedacted {
+	genRedacted := strings.TrimSpace(alert.SanitizedGeneratorURL) != "" && sanitizedGenURL != strings.TrimSpace(alert.SanitizedGeneratorURL)
+	safeRuleName, ruleNameOK := sanitizePlaintextLabelValue(alert.RuleName)
+	safeGroupName, groupNameOK := sanitizePlaintextLabelValue(alert.GroupName)
+	safeState, stateOK := sanitizePlaintextLabelValue(alert.State)
+	safeSeverity, severityOK := sanitizePlaintextLabelValue(alert.Severity)
+	if labelsRedacted || annotationsRedacted || genRedacted || !ruleNameOK || !groupNameOK || !stateOK || !severityOK {
 		payload["alert_redacted"] = true
 	}
 	setRedactionState(payload)
@@ -41,10 +47,10 @@ func NewActiveAlertEnvelope(ctx EnvelopeContext, alert ActiveAlert) (collector.F
 			Provider:              stringPtr(SourceKindLoki),
 			Fingerprint:           optionalStringPtr(alert.Fingerprint),
 			RuleUID:               optionalStringPtr(alert.RuleUID),
-			RuleName:              optionalStringPtr(alert.RuleName),
-			GroupName:             optionalStringPtr(alert.GroupName),
-			State:                 optionalStringPtr(alert.State),
-			Severity:              optionalStringPtr(alert.Severity),
+			RuleName:              optionalStringPtr(safeRuleName),
+			GroupName:             optionalStringPtr(safeGroupName),
+			State:                 optionalStringPtr(safeState),
+			Severity:              optionalStringPtr(safeSeverity),
 			Labels:                safeLabels,
 			Annotations:           safeAnnotations,
 			ActiveAt:              optionalTimePtr(alert.ActiveAt),
@@ -80,7 +86,7 @@ func defaultAllowedLabelMap() map[string]struct{} {
 	return out
 }
 
-func sanitizeEnvelopeLabels(raw map[string]string) map[string]string {
+func sanitizeEnvelopeLabels(raw map[string]string, allowed map[string]struct{}) map[string]string {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -88,6 +94,9 @@ func sanitizeEnvelopeLabels(raw map[string]string) map[string]string {
 	for k, v := range raw {
 		key := strings.TrimSpace(k)
 		if key == "" || isDeniedLabel(key) {
+			continue
+		}
+		if _, ok := allowed[key]; !ok {
 			continue
 		}
 		if safe, ok := sanitizePlaintextLabelValue(v); ok && safe != "" {
@@ -100,7 +109,7 @@ func sanitizeEnvelopeLabels(raw map[string]string) map[string]string {
 	return clean
 }
 
-func sanitizeEnvelopeLabelValueSets(sets []observabilityv1.LabelValueSet) []observabilityv1.LabelValueSet {
+func sanitizeEnvelopeLabelValueSets(sets []observabilityv1.LabelValueSet, allowed map[string]struct{}) []observabilityv1.LabelValueSet {
 	if len(sets) == 0 {
 		return nil
 	}
@@ -108,6 +117,9 @@ func sanitizeEnvelopeLabelValueSets(sets []observabilityv1.LabelValueSet) []obse
 	for _, set := range sets {
 		name := strings.TrimSpace(set.Name)
 		if name == "" || isDeniedLabel(name) {
+			continue
+		}
+		if _, ok := allowed[name]; !ok {
 			continue
 		}
 		vals := make([]string, 0, len(set.Values))

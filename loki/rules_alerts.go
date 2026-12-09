@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -14,12 +15,13 @@ import (
 )
 
 const (
-	alertsEndpoint      = "/prometheus/api/v1/alerts"
-	volumeEndpoint      = "/loki/api/v1/index/volume"
-	alertsResourceClass = ResourceClassActiveAlert
-	volumeResourceClass = ResourceClassLogSignal
-	volumeWarningID     = "index_volume"
-	maxAlertValueLen    = 64
+	alertsEndpoint            = "/prometheus/api/v1/alerts"
+	volumeEndpoint            = "/loki/api/v1/index/volume"
+	alertsResourceClass       = ResourceClassActiveAlert
+	volumeResourceClass       = ResourceClassLogSignal
+	volumeWarningID           = "index_volume"
+	maxAlertValueLen          = 64
+	float64Int64OverflowBound = 9223372036854775808.0 // 2^63
 )
 
 type alertsData struct {
@@ -189,49 +191,69 @@ func (c HTTPClient) collectActiveAlerts(ctx context.Context, target TargetConfig
 	return nil
 }
 
+type groupRuleKey struct {
+	groupName string
+	ruleName  string
+}
+
 func correlateAlertsAndRules(result *CollectionResult) {
 	if len(result.ActiveAlerts) == 0 || len(result.Rules) == 0 {
 		return
 	}
-	alertCounts := map[string]int{}
-	alertState := map[string]string{}
-	for _, alert := range result.ActiveAlerts {
+	byNameIdx := map[string]int{}
+	byNameCount := map[string]int{}
+	byGroupIdx := map[groupRuleKey]int{}
+	byGroupCount := map[groupRuleKey]int{}
+	for i := range result.Rules {
+		rule := &result.Rules[i]
+		if rule.RuleName == "" || rule.RuleType == RuleTypeRecording {
+			continue
+		}
+		byNameIdx[rule.RuleName] = i
+		byNameCount[rule.RuleName]++
+		if rule.GroupName != "" {
+			gk := groupRuleKey{groupName: rule.GroupName, ruleName: rule.RuleName}
+			byGroupIdx[gk] = i
+			byGroupCount[gk]++
+		}
+	}
+	ruleAlertCounts := map[int]int{}
+	ruleAlertState := map[int]string{}
+	for i := range result.ActiveAlerts {
+		alert := &result.ActiveAlerts[i]
 		if alert.RuleName == "" {
 			continue
 		}
-		alertCounts[alert.RuleName]++
-		if alert.State == "firing" || alertState[alert.RuleName] == "" {
-			alertState[alert.RuleName] = alert.State
-		}
-	}
-	ruleByName := map[string]Rule{}
-	ruleNameCount := map[string]int{}
-	for i := range result.Rules {
-		rule := &result.Rules[i]
-		if rule.RuleName == "" {
-			continue
-		}
-		ruleByName[rule.RuleName] = *rule
-		ruleNameCount[rule.RuleName]++
-		if count := alertCounts[rule.RuleName]; count > 0 {
-			c := count
-			rule.ActiveAlertCount = &c
-			if rule.State == "" && alertState[rule.RuleName] != "" {
-				rule.State = alertState[rule.RuleName]
+		matchedIdx := -1
+		if alert.GroupName != "" {
+			gk := groupRuleKey{groupName: alert.GroupName, ruleName: alert.RuleName}
+			if byGroupCount[gk] == 1 {
+				matchedIdx = byGroupIdx[gk]
 			}
+		} else if byNameCount[alert.RuleName] == 1 {
+			matchedIdx = byNameIdx[alert.RuleName]
 		}
-	}
-	for i := range result.ActiveAlerts {
-		alert := &result.ActiveAlerts[i]
-		if ruleNameCount[alert.RuleName] != 1 {
+		if matchedIdx < 0 {
 			continue
 		}
-		matched := ruleByName[alert.RuleName]
+		ruleAlertCounts[matchedIdx]++
+		if alert.State == "firing" || ruleAlertState[matchedIdx] == "" {
+			ruleAlertState[matchedIdx] = alert.State
+		}
+		matched := result.Rules[matchedIdx]
 		if alert.RuleUID == "" {
 			alert.RuleUID = matched.ProviderObjectID
 		}
 		if alert.GroupName == "" {
 			alert.GroupName = matched.GroupName
+		}
+	}
+	for idx, count := range ruleAlertCounts {
+		rule := &result.Rules[idx]
+		c := count
+		rule.ActiveAlertCount = &c
+		if rule.State == "" && ruleAlertState[idx] != "" {
+			rule.State = ruleAlertState[idx]
 		}
 	}
 }
@@ -240,44 +262,64 @@ func (c HTTPClient) collectVolume(ctx context.Context, target TargetConfig, disc
 	if !target.CollectVolume {
 		return nil
 	}
-	query := buildVolumeQuery(target, discoveredKeys, result.ObservedAt)
-	var response apiResponse[volumeData]
-	ok, err := c.doJSON(ctx, target, volumeEndpoint, query, &response, result, volumeResourceClass)
-	if err != nil || !ok {
-		return err
+	matchers := resolveSeriesMatchers(target, discoveredKeys)
+	if len(matchers) == 0 {
+		matchers = []string{""}
 	}
-	result.Stats.PagesFetched++
-
 	allowed := effectiveAllowedLabels(target)
 	byStream := map[string]*volumeTotals{}
+	seenMetrics := map[string]struct{}{}
 	var overall volumeTotals
 
-	for _, sample := range response.Data.Result {
-		streamLabels, rejected := filterStreamLabels(sample.Metric, allowed)
-		if rejected > 0 {
-			result.Stats.Redactions += rejected
+	for _, matcher := range matchers {
+		query := buildVolumeQuery(target, matcher, result.ObservedAt)
+		var response apiResponse[volumeData]
+		ok, err := c.doJSON(ctx, target, volumeEndpoint, query, &response, result, volumeResourceClass)
+		if err != nil {
+			return err
 		}
-		bytesVal, hasBytes := parseVolumeBytes(sample)
-		streamsVal, hasStreams := parseVolumeStreams(sample)
-		entriesVal, hasEntries := parseVolumeEntries(sample)
-		if !hasBytes && !hasStreams && !hasEntries {
-			continue
+		if !ok {
+			break
 		}
-		if !hasStreams {
-			streamsVal = 1
-			hasStreams = true
+		result.Stats.PagesFetched++
+		matcherSeen := make(map[string]struct{}, len(response.Data.Result))
+		for _, sample := range response.Data.Result {
+			fp := fingerprintMetric(sample.Metric)
+			if fp != "" {
+				if _, dup := seenMetrics[fp]; dup {
+					continue
+				}
+				matcherSeen[fp] = struct{}{}
+			}
+			streamLabels, rejected := filterStreamLabels(sample.Metric, allowed)
+			if rejected > 0 {
+				result.Stats.Redactions += rejected
+			}
+			bytesVal, hasBytes := parseVolumeBytes(sample)
+			streamsVal, hasStreams := parseVolumeStreams(sample)
+			entriesVal, hasEntries := parseVolumeEntries(sample)
+			if !hasBytes && !hasStreams && !hasEntries {
+				continue
+			}
+			if !hasStreams {
+				streamsVal = 1
+				hasStreams = true
+			}
+			overall.add(bytesVal, hasBytes, streamsVal, hasStreams, entriesVal, hasEntries)
+			if len(streamLabels) == 0 {
+				continue
+			}
+			key := canonicalStreamLabelsKey(streamLabels)
+			entry := byStream[key]
+			if entry == nil {
+				entry = &volumeTotals{}
+				byStream[key] = entry
+			}
+			entry.add(bytesVal, hasBytes, streamsVal, hasStreams, entriesVal, hasEntries)
 		}
-		overall.add(bytesVal, hasBytes, streamsVal, hasStreams, entriesVal, hasEntries)
-		if len(streamLabels) == 0 {
-			continue
+		for fp := range matcherSeen {
+			seenMetrics[fp] = struct{}{}
 		}
-		key := canonicalStreamLabelsKey(streamLabels)
-		entry := byStream[key]
-		if entry == nil {
-			entry = &volumeTotals{}
-			byStream[key] = entry
-		}
-		entry.add(bytesVal, hasBytes, streamsVal, hasStreams, entriesVal, hasEntries)
 	}
 
 	for i := range result.Signals {
@@ -296,17 +338,39 @@ func (c HTTPClient) collectVolume(ctx context.Context, target TargetConfig, disc
 	return nil
 }
 
+func fingerprintMetric(metric map[string]string) string {
+	keys := sortedKeys(metric)
+	if len(keys) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(keys)*2)
+	for _, k := range keys {
+		parts = append(parts, k, metric[k])
+	}
+	return fingerprintJoined(parts...)
+}
+
+func saturatingAddInt64(a, b int64) int64 {
+	if b <= 0 {
+		return a
+	}
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
+}
+
 func (t *volumeTotals) add(bytes int64, hasBytes bool, streams int64, hasStreams bool, entries int64, hasEntries bool) {
-	if hasBytes {
-		t.bytes += bytes
+	if hasBytes && bytes >= 0 {
+		t.bytes = saturatingAddInt64(t.bytes, bytes)
 		t.hasBytes = true
 	}
-	if hasStreams {
-		t.streams += streams
+	if hasStreams && streams >= 0 {
+		t.streams = saturatingAddInt64(t.streams, streams)
 		t.hasStreams = true
 	}
-	if hasEntries {
-		t.entries += entries
+	if hasEntries && entries >= 0 {
+		t.entries = saturatingAddInt64(t.entries, entries)
 		t.hasEntries = true
 	}
 }
@@ -357,21 +421,35 @@ func parseInt64Any(raw any) (int64, bool) {
 	case string:
 		trimmed := strings.TrimSpace(v)
 		if n, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+			if n < 0 {
+				return 0, false
+			}
 			return n, true
 		}
-		if f, err := strconv.ParseFloat(trimmed, 64); err == nil && f >= 0 {
-			return int64(f), true
+		if f, err := strconv.ParseFloat(trimmed, 64); err == nil {
+			return float64ToNonNegativeInt64(f)
 		}
 	case float64:
-		if v >= 0 {
-			return int64(v), true
-		}
+		return float64ToNonNegativeInt64(v)
 	case int64:
+		if v < 0 {
+			return 0, false
+		}
 		return v, true
 	case int:
+		if v < 0 {
+			return 0, false
+		}
 		return int64(v), true
 	}
 	return 0, false
+}
+
+func float64ToNonNegativeInt64(f float64) (int64, bool) {
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f >= float64Int64OverflowBound {
+		return 0, false
+	}
+	return int64(f), true
 }
 
 func canonicalStreamLabelsKey(labels map[string]string) string {

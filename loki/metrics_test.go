@@ -4,7 +4,11 @@
 package loki
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -118,17 +122,54 @@ func TestClaimedSourceRecordsSignalsOnSpy(t *testing.T) {
 }
 
 // TestDefaultClientFactoryBuildsAnHTTPClient proves the nil-factory path in
-// NewClaimedSource resolves to a working HTTP evidence client for a valid
-// base URL.
+// NewClaimedSource resolves to a working HTTP evidence client and threads the
+// injected Now clock into that default client.
 func TestDefaultClientFactoryBuildsAnHTTPClient(t *testing.T) {
 	t.Parallel()
 
-	client, err := defaultClientFactory(TargetConfig{BaseURL: "https://loki.example.test"})
+	fixedNow := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	wantEnd := fmt.Sprintf("%d", fixedNow.UnixNano())
+	var labelsEnd string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/loki/api/v1/labels":
+			labelsEnd = r.URL.Query().Get("end")
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{}})
+		case "/loki/api/v1/series":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []map[string]string{}})
+		case "/loki/api/v1/rules":
+			w.Header().Set("Content-Type", "application/yaml")
+			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
+		default:
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	source, err := NewClaimedSource(SourceConfig{
+		CollectorInstanceID: "collector-loki-parity",
+		Targets: []TargetConfig{{
+			ScopeID:    "loki:tenant:prod",
+			InstanceID: "loki-prod",
+			BaseURL:    server.URL,
+			Enabled:    true,
+		}},
+		Now: func() time.Time { return fixedNow },
+	})
 	if err != nil {
-		t.Fatalf("defaultClientFactory() error = %v, want nil", err)
+		t.Fatalf("NewClaimedSource(ClientFactory: nil) error = %v, want nil", err)
 	}
-	if client == nil {
-		t.Fatal("defaultClientFactory() = nil, want an HTTP evidence client")
+	res, err := source.Collect(context.Background(), testClaim(), testGrantAt(fixedNow))
+	if err != nil {
+		t.Fatalf("Collect() error = %v, want nil", err)
+	}
+	if !res.Generation.ObservedAt.Equal(fixedNow) {
+		t.Fatalf("Generation.ObservedAt = %v, want injected clock %v", res.Generation.ObservedAt, fixedNow)
+	}
+	if labelsEnd != wantEnd {
+		t.Fatalf("/labels end query = %q, want injected Now %q", labelsEnd, wantEnd)
 	}
 }
 

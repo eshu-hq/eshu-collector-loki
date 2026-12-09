@@ -12,7 +12,7 @@ Text version: Loki API feeds this collector, the collector feeds the extension h
 
 See [Diagrams](../diagrams/README.md) for the picture.
 
-Same story without the diagram: the host writes a `collector-sdk/v1alpha1` Request to stdin, the collector sorts out config and credentials before any network call, then reads labels and series first and rules second. Sequential reads keep the blast radius small and the deadline math honest. Facts go back on stdout, and the host takes it from there.
+Same story without the diagram: the host writes a `collector-sdk/v1alpha1` Request to stdin, the collector sorts out config and credentials before any network call, then reads labels (and allowlisted label values), series, optional index volume, rules, and active alerts sequentially. Sequential reads keep the blast radius small and the deadline math honest. Facts go back on stdout, and the host takes it from there.
 
 A couple of details matter here. The grant check runs before provider contact, so a bad grant means Loki never hears from you. The deadline guard runs throughout: the collector stops starting new provider calls `min(2s, 5% of remaining time)` before the host's kill line and returns a retryable `claim_deadline_exceeded` with no facts. An incomplete read would rather retry cleanly than sneak in as partial evidence.
 
@@ -23,13 +23,14 @@ This table mirrors `manifest.yaml` and its `emittedFacts` list. The manifest sta
 | Fact kind | One of these means… | Loki read behind it |
 | --- | --- | --- |
 | `observability.source_instance` | a configured Loki target exists | the target you configured |
-| `observability.observed_log_signal` | a label or series shape is live | `GET /loki/api/v1/labels`, `GET /loki/api/v1/label/{label}/values`, `GET /loki/api/v1/series` |
-| `observability.observed_rule` | a ruler rule is live | `GET /loki/api/v1/rules` |
+| `observability.observed_log_signal` | a label set, allowlisted label values, series shape, or volume summary is live | `GET /loki/api/v1/labels`, `GET /loki/api/v1/label/{label}/values`, `GET /loki/api/v1/series`, optional `GET /loki/api/v1/index/volume` |
+| `observability.observed_rule` | a ruler rule is live with sanitized LogQL metadata | `GET /loki/api/v1/rules` |
+| `observability.active_alert` | a firing or pending Loki alert is live | `GET /prometheus/api/v1/alerts` |
 | `observability.coverage_warning` | something limited the view | whichever read above couldn't finish cleanly |
 
 Warnings cover permission gaps, a missing ruler, throttling, truncation, and partial reads. You'll get facts plus warnings rather than silence, because "we saw most of it" beats a shrug.
 
-Facts hold shape, not content. Raw LogQL, label values, tenant IDs, tenant headers, credentials, log lines, and provider response bodies never enter a fact. Where a payload needs to prove identity, it carries a fingerprint or a presence flag instead.
+Facts carry bounded structural metadata, never raw log lines. Allowlisted low-cardinality stream labels, sanitized LogQL rule expressions (with non-allowlisted matchers and secrets/PII redacted), structural rule/alert labels and annotations, optional volume summaries, and active alerts enter facts; raw log bodies, denied or high-cardinality labels (`pod`, `instance`, `trace_id`, `user_id`, etc.), tenant IDs, tenant headers, credentials, and provider response bodies never do. Where a payload needs to prove hidden identity, it carries a fingerprint or a presence flag instead.
 
 ## Declared versus observed, briefly
 
@@ -37,4 +38,4 @@ You can tell the collector which identities you already declare elsewhere, throu
 
 ## Boundaries it respects
 
-A few refusals keep this collector trustworthy. It never writes to Loki and never persists log lines. It holds no Postgres, graph, queue, or lease handle, and it never imports Eshu core internals ( `boundary_test.go` checks that on every run). It doesn't build the durable envelope or commit facts, and it doesn't decide a claim's fate beyond the bounded failure class it reports. It also never emits kinds outside the four above, no matter what Loki returns.
+A few refusals keep this collector trustworthy. It never writes to Loki and never persists log lines. It holds no Postgres, graph, queue, or lease handle, and it never imports Eshu core internals (`boundary_test.go` checks that on every run). It doesn't build the durable envelope or commit facts, and it doesn't decide a claim's fate beyond the bounded failure class it reports. It also never emits kinds outside the five above, no matter what Loki returns.

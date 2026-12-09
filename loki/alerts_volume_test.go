@@ -287,7 +287,7 @@ func TestAllowlistAndParserHelpersEdgeCases(t *testing.T) {
 	if got := sanitizeEnvelopeLabelValueSets([]observabilityv1.LabelValueSet{
 		{Name: "pod", Values: []string{"p1"}},
 		{Name: "app", Values: []string{"b", "a"}},
-	}); !reflect.DeepEqual(got, []observabilityv1.LabelValueSet{{Name: "app", Values: []string{"a", "b"}}}) {
+	}, defaultAllowedLabelMap()); !reflect.DeepEqual(got, []observabilityv1.LabelValueSet{{Name: "app", Values: []string{"a", "b"}}}) {
 		t.Errorf("sanitizeEnvelopeLabelValueSets() = %#v", got)
 	}
 	if got := fingerprintAlert(nil, ""); got != "" {

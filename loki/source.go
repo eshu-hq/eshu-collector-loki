@@ -193,10 +193,6 @@ func (s *ClaimedSource) result(
 	}
 }
 
-func defaultClientFactory(target TargetConfig) (EvidenceClient, error) {
-	return NewHTTPClient(HTTPClientConfig{BaseURL: target.BaseURL})
-}
-
 func classifiedProviderFailure(err error) ProviderFailure {
 	var apiErr ProviderAPIError
 	if errors.As(err, &apiErr) {
@@ -264,6 +260,7 @@ func (s *ClaimedSource) envelopes(
 		ObservedAt:          observedAt,
 		SourceURI:           target.BaseURL,
 		SourceInstanceID:    target.InstanceID,
+		AllowedLabels:       target.AllowedLabels,
 	}
 	stats := result.Stats
 	stats.Signals = len(result.Signals)

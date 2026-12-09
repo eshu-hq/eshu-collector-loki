@@ -108,14 +108,15 @@ func normalizeRule(
 func normalizeActiveAlert(raw alertResource, allowed map[string]struct{}) (ActiveAlert, bool) {
 	labels, labelsRedacted := filterStringRuleLabels(raw.Labels, allowed)
 	annotations, annotationsRedacted := filterStringAnnotations(raw.Annotations)
-	ruleName := strings.TrimSpace(raw.Labels["alertname"])
-	severity := strings.TrimSpace(raw.Labels["severity"])
-	state := strings.TrimSpace(raw.State)
+	ruleName := labels["alertname"]
+	severity := labels["severity"]
+	state, stateOK := sanitizePlaintextLabelValue(raw.State)
+	groupName, groupOK := sanitizePlaintextLabelValue(raw.GroupName)
 	genURL := sanitizeURI(raw.GeneratorURL)
 	genRedacted := strings.TrimSpace(raw.GeneratorURL) != "" && genURL != strings.TrimSpace(raw.GeneratorURL)
 	fp := strings.TrimSpace(raw.Fingerprint)
 	if fp == "" {
-		fp = fingerprintAlert(raw.Labels, state)
+		fp = fingerprintAlert(raw.Labels, strings.TrimSpace(raw.State))
 	}
 	if fp == "" {
 		return ActiveAlert{}, false
@@ -124,7 +125,7 @@ func normalizeActiveAlert(raw alertResource, allowed map[string]struct{}) (Activ
 		AlertUID:              fp,
 		Fingerprint:           fp,
 		RuleName:              ruleName,
-		GroupName:             strings.TrimSpace(raw.GroupName),
+		GroupName:             groupName,
 		State:                 state,
 		Severity:              severity,
 		Labels:                labels,
@@ -133,7 +134,7 @@ func normalizeActiveAlert(raw alertResource, allowed map[string]struct{}) (Activ
 		UpdatedAt:             parseOptionalTimestamp(raw.UpdatedAt),
 		SanitizedGeneratorURL: genURL,
 		Value:                 formatScalarAlertValue(raw.Value),
-	}, labelsRedacted || annotationsRedacted || genRedacted
+	}, labelsRedacted || annotationsRedacted || genRedacted || !stateOK || !groupOK
 }
 
 func fingerprintAlert(labels map[string]string, state string) string {
@@ -294,7 +295,7 @@ func resolveSeriesMatchers(target TargetConfig, discoveredKeys []string) []strin
 	return out
 }
 
-func buildVolumeQuery(target TargetConfig, discoveredKeys []string, observedAt time.Time) url.Values {
+func buildVolumeQuery(target TargetConfig, matcher string, observedAt time.Time) url.Values {
 	query := timeQuery(observedAt)
 	if !observedAt.IsZero() {
 		start := observedAt.Add(-normalizedSeriesLookback(target))
@@ -302,9 +303,8 @@ func buildVolumeQuery(target TargetConfig, discoveredKeys []string, observedAt t
 			query.Set("start", fmt.Sprintf("%d", start.UnixNano()))
 		}
 	}
-	matchers := resolveSeriesMatchers(target, discoveredKeys)
-	if len(matchers) > 0 {
-		query.Set("query", matchers[0])
+	if trimmed := strings.TrimSpace(matcher); trimmed != "" {
+		query.Set("query", trimmed)
 	}
 	query.Set("limit", fmt.Sprintf("%d", normalizedResourceLimit(target.ResourceLimit)))
 	if targetLabels := sortedAllowedLabels(effectiveAllowedLabels(target)); len(targetLabels) > 0 {

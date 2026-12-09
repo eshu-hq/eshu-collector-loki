@@ -30,7 +30,7 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
 		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
 	}
-	// The full four-kind emission (eshu-hq/eshu#9202 satellite release
+	// The full five-kind emission (eshu-hq/eshu#9202 satellite release
 	// v0.1.2) is validated unfiltered against the widened manifest
 	// Contract; live re-proof stays pending (NOT_CHECKED here).
 	result := mustFixtureResult(t)

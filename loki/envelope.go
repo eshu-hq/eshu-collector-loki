@@ -101,6 +101,7 @@ func NewObservedLogSignalEnvelope(ctx EnvelopeContext, signal LogSignal) (collec
 		payload["drift_candidate_reason"] = WarningManualProviderResource
 	}
 	setRedactionState(payload)
+	allowed := resolveAllowedLabels(ctx.AllowedLabels)
 	if err := mergeContractPayload(payload, func() (map[string]any, error) {
 		return factschema.EncodeObservabilityObservedLogSignal(observabilityv1.ObservedLogSignal{
 			SourceInstanceID:      ctx.SourceInstanceID,
@@ -114,8 +115,8 @@ func NewObservedLogSignalEnvelope(ctx EnvelopeContext, signal LogSignal) (collec
 			FreshnessState:        stringPtr(normalizedFreshness(signal.FreshnessState)),
 			DriftCandidateReason:  optionalStringPtr(payloadString(payload, "drift_candidate_reason")),
 			DeclaredMatchState:    stringPtr(firstNonBlank(signal.DeclaredMatchState, MatchStateNotCompared)),
-			StreamLabels:          sanitizeEnvelopeLabels(signal.StreamLabels),
-			DiscoveredLabelValues: sanitizeEnvelopeLabelValueSets(signal.DiscoveredLabelValues),
+			StreamLabels:          sanitizeEnvelopeLabels(signal.StreamLabels, allowed),
+			DiscoveredLabelValues: sanitizeEnvelopeLabelValueSets(signal.DiscoveredLabelValues, allowed),
 			VolumeBytes:           signal.VolumeBytes,
 			VolumeStreams:         signal.VolumeStreams,
 			VolumeEntries:         signal.VolumeEntries,
@@ -166,8 +167,9 @@ func NewObservedRuleEnvelope(ctx EnvelopeContext, rule Rule) (collector.Fact, er
 	setStringSlice(payload, "label_keys", rule.LabelKeys)
 	setStringSlice(payload, "annotation_keys", rule.AnnotationKeys)
 	setTimePayload(payload, "last_evaluation_at", rule.LastEvaluationAt)
-	sanitizedExpr, exprRedacted := sanitizeText(rule.Expression, maxExpressionLen)
-	safeLabels, labelsRedacted := filterStringRuleLabels(rule.Labels, defaultAllowedLabelMap())
+	allowed := resolveAllowedLabels(ctx.AllowedLabels)
+	sanitizedExpr, _, exprRedacted := sanitizeLogQL(rule.Expression, allowed)
+	safeLabels, labelsRedacted := filterStringRuleLabels(rule.Labels, allowed)
 	safeAnnotations, annotationsRedacted := filterStringAnnotations(rule.Annotations)
 	if strings.TrimSpace(rule.Query) != "" || rule.QueryRedacted || exprRedacted || labelsRedacted || annotationsRedacted {
 		payload["query_redacted"] = true
@@ -192,7 +194,7 @@ func NewObservedRuleEnvelope(ctx EnvelopeContext, rule Rule) (collector.Fact, er
 			For:                  optionalStringPtr(rule.For),
 			Labels:               safeLabels,
 			Annotations:          safeAnnotations,
-			ReferencedLabels:     sanitizeEnvelopeLabelValueSets(rule.ReferencedLabels),
+			ReferencedLabels:     sanitizeEnvelopeLabelValueSets(rule.ReferencedLabels, allowed),
 			SanitizedURL:         optionalStringPtr(sanitizeURI(rule.SanitizedURL)),
 			ActiveAlertCount:     rule.ActiveAlertCount,
 			LastEvaluationAt:     optionalTimePtr(rule.LastEvaluationAt),

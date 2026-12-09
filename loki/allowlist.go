@@ -124,9 +124,13 @@ func isDeniedLabel(name string) bool {
 }
 
 func effectiveAllowedLabels(target TargetConfig) map[string]struct{} {
+	return resolveAllowedLabels(target.AllowedLabels)
+}
+
+func resolveAllowedLabels(configured []string) map[string]struct{} {
 	source := defaultAllowedLabels
-	if len(target.AllowedLabels) > 0 {
-		source = target.AllowedLabels
+	if len(configured) > 0 {
+		source = configured
 	}
 	allowed := make(map[string]struct{}, len(source))
 	for _, raw := range source {

@@ -40,14 +40,12 @@ var (
 	}
 
 	// Patterns matching credentials, bearer tokens, emails, and embedded-auth URLs.
-	bearerPattern       = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
-	kvSecretPattern     = regexp.MustCompile(`(?i)\b(secret|password|passwd|pwd|token|api_key|apikey|authorization|access_token|refresh_token|client_secret|private_key)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;})]+)`)
-	knownTokenPattern   = regexp.MustCompile(`\b(ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|glpat-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b`)
-	emailPattern        = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
-	embeddedURLPattern  = regexp.MustCompile(`https?://[^\s"'` + "`" + `<>]+`)
-	selectorBlockRegexp = regexp.MustCompile(`\{[^{}]*\}`)
-	matcherRegexp       = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*(=~|!~|=|!=)\s*("((?:\\.|[^"\\])*)"|` + "`([^`]*)`" + `)`)
-	literalAltRegexp    = regexp.MustCompile(`^[A-Za-z0-9._/@:-]+(\|[A-Za-z0-9._/@:-]+)*$`)
+	bearerPattern      = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
+	kvSecretPattern    = regexp.MustCompile(`(?i)\b(secret|password|passwd|pwd|token|api_key|apikey|authorization|access_token|refresh_token|client_secret|private_key)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;})]+)`)
+	knownTokenPattern  = regexp.MustCompile(`\b(ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|glpat-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b`)
+	emailPattern       = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
+	embeddedURLPattern = regexp.MustCompile(`https?://[^\s"'` + "`" + `<>]+`)
+	literalAltRegexp   = regexp.MustCompile(`^[A-Za-z0-9._/@:-]+(\|[A-Za-z0-9._/@:-]+)*$`)
 )
 
 // sanitizeURI strips userinfo credentials, sensitive query parameters, and
@@ -136,8 +134,9 @@ func sanitizeText(raw string, maxLen int) (string, bool) {
 }
 
 // sanitizeLogQL sanitizes a LogQL rule expression by redacting non-allowlisted
-// stream label matcher values and stripping credentials/PII, while extracting
-// allowlisted structural label references into sorted LabelValueSet entries.
+// stream selector and post-pipe label matcher values and stripping
+// credentials/PII, while extracting allowlisted structural stream selector
+// label references into sorted LabelValueSet entries.
 func sanitizeLogQL(raw string, allowed map[string]struct{}) (string, []observabilityv1.LabelValueSet, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -147,49 +146,148 @@ func sanitizeLogQL(raw string, allowed map[string]struct{}) (string, []observabi
 	referenced := map[string]map[string]struct{}{}
 	referencedNames := map[string]struct{}{}
 
-	sanitized := selectorBlockRegexp.ReplaceAllStringFunc(trimmed, func(block string) string {
-		return matcherRegexp.ReplaceAllStringFunc(block, func(m string) string {
-			parts := matcherRegexp.FindStringSubmatch(m)
-			if len(parts) < 6 {
-				return m
+	var out strings.Builder
+	out.Grow(len(trimmed))
+	braceDepth := 0
+	for i := 0; i < len(trimmed); {
+		ch := trimmed[i]
+		switch {
+		case ch == '{':
+			braceDepth++
+			out.WriteByte(ch)
+			i++
+		case ch == '}':
+			if braceDepth > 0 {
+				braceDepth--
 			}
-			label := strings.TrimSpace(parts[1])
-			op := parts[2]
-			quoted := parts[3]
-			val := parts[4]
-			quoteChar := `"`
-			if strings.HasPrefix(quoted, "`") {
-				val = parts[5]
-				quoteChar = "`"
+			out.WriteByte(ch)
+			i++
+		case ch == '"' || ch == '`':
+			_, _, end := scanQuotedString(trimmed, i)
+			out.WriteString(trimmed[i:end])
+			i = end
+		case isLogQLIdentStart(ch):
+			identEnd := i + 1
+			for identEnd < len(trimmed) && isLogQLIdentChar(trimmed[identEnd]) {
+				identEnd++
 			}
-			_, isAllowed := allowed[label]
-			if isDeniedLabel(label) || !isAllowed {
-				redacted = true
-				return label + op + quoteChar + redactedPlaceholder + quoteChar
+			label := trimmed[i:identEnd]
+			if op, val, quoteChar, end, ok := scanLogQLMatcher(trimmed, identEnd); ok {
+				out.WriteString(sanitizeLogQLMatcher(label, op, val, quoteChar, braceDepth > 0, allowed, referencedNames, referenced, &redacted))
+				i = end
+				continue
 			}
-			cleanVal, valRedacted := sanitizeText(val, maxPlaintextLabelValueLen)
-			if valRedacted {
-				redacted = true
-				return label + op + quoteChar + redactedPlaceholder + quoteChar
-			}
-			if op == "=" || op == "=~" {
-				referencedNames[label] = struct{}{}
-				for _, extracted := range extractMatcherValues(op, cleanVal) {
-					if referenced[label] == nil {
-						referenced[label] = map[string]struct{}{}
-					}
-					referenced[label][extracted] = struct{}{}
-				}
-			}
-			return label + op + quoteChar + cleanVal + quoteChar
-		})
-	})
+			out.WriteString(label)
+			i = identEnd
+		default:
+			out.WriteByte(ch)
+			i++
+		}
+	}
 
-	sanitized, textRedacted := sanitizeText(sanitized, maxExpressionLen)
+	sanitized, textRedacted := sanitizeText(out.String(), maxExpressionLen)
 	if textRedacted {
 		redacted = true
 	}
 	return sanitized, buildLabelValueSets(referencedNames, referenced), redacted
+}
+
+func isLogQLIdentStart(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
+}
+
+func isLogQLIdentChar(b byte) bool {
+	return isLogQLIdentStart(b) || (b >= '0' && b <= '9')
+}
+
+func isASCIIWhitespace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+func scanQuotedString(s string, start int) (string, string, int) {
+	if s[start] == '`' {
+		for j := start + 1; j < len(s); j++ {
+			if s[j] == '`' {
+				return s[start+1 : j], "`", j + 1
+			}
+		}
+		return s[start+1:], "`", len(s)
+	}
+	for j := start + 1; j < len(s); j++ {
+		if s[j] == '\\' && j+1 < len(s) {
+			j++
+			continue
+		}
+		if s[j] == '"' {
+			return s[start+1 : j], `"`, j + 1
+		}
+	}
+	return s[start+1:], `"`, len(s)
+}
+
+func scanLogQLMatcher(s string, identEnd int) (string, string, string, int, bool) {
+	pos := identEnd
+	for pos < len(s) && isASCIIWhitespace(s[pos]) {
+		pos++
+	}
+	if pos >= len(s) {
+		return "", "", "", 0, false
+	}
+	var op string
+	switch {
+	case strings.HasPrefix(s[pos:], "=~"):
+		op = "=~"
+	case strings.HasPrefix(s[pos:], "!~"):
+		op = "!~"
+	case strings.HasPrefix(s[pos:], "!="):
+		op = "!="
+	case s[pos] == '=' && (pos+1 >= len(s) || s[pos+1] != '='):
+		op = "="
+	default:
+		return "", "", "", 0, false
+	}
+	valPos := pos + len(op)
+	for valPos < len(s) && isASCIIWhitespace(s[valPos]) {
+		valPos++
+	}
+	if valPos >= len(s) || (s[valPos] != '"' && s[valPos] != '`') {
+		return "", "", "", 0, false
+	}
+	inner, quoteChar, end := scanQuotedString(s, valPos)
+	return op, inner, quoteChar, end, true
+}
+
+func sanitizeLogQLMatcher(
+	label string,
+	op string,
+	val string,
+	quoteChar string,
+	inSelector bool,
+	allowed map[string]struct{},
+	referencedNames map[string]struct{},
+	referenced map[string]map[string]struct{},
+	redacted *bool,
+) string {
+	_, isAllowed := allowed[label]
+	if isDeniedLabel(label) || !isAllowed {
+		*redacted = true
+		return label + op + quoteChar + redactedPlaceholder + quoteChar
+	}
+	cleanVal, valRedacted := sanitizeText(val, maxPlaintextLabelValueLen)
+	if valRedacted {
+		*redacted = true
+		return label + op + quoteChar + redactedPlaceholder + quoteChar
+	}
+	if inSelector && (op == "=" || op == "=~") {
+		referencedNames[label] = struct{}{}
+		for _, extracted := range extractMatcherValues(op, cleanVal) {
+			if referenced[label] == nil {
+				referenced[label] = map[string]struct{}{}
+			}
+			referenced[label][extracted] = struct{}{}
+		}
+	}
+	return label + op + quoteChar + cleanVal + quoteChar
 }
 
 func extractMatcherValues(op string, value string) []string {

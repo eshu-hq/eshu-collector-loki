@@ -108,11 +108,27 @@ func lokiOperationForEndpoint(endpoint string) string {
 	case volumeEndpoint:
 		return "index_volume"
 	default:
-		if strings.HasPrefix(endpoint, "/loki/api/v1/label/") && strings.HasSuffix(endpoint, "/values") {
-			return "list_label_values"
+		const prefix = "/loki/api/v1/label/"
+		const suffix = "/values"
+		if strings.HasPrefix(endpoint, prefix) && strings.HasSuffix(endpoint, suffix) && len(endpoint) > len(prefix)+len(suffix) {
+			segment := endpoint[len(prefix) : len(endpoint)-len(suffix)]
+			if isValidLabelPathSegment(segment) {
+				return "list_label_values"
+			}
 		}
 		return ""
 	}
+}
+
+func isValidLabelPathSegment(segment string) bool {
+	if segment == "" || segment == "." || segment == ".." || strings.Contains(segment, "/") || strings.Contains(segment, `\`) {
+		return false
+	}
+	unescaped, err := url.PathUnescape(segment)
+	if err != nil || unescaped == "" || unescaped == "." || unescaped == ".." || strings.Contains(unescaped, "/") || strings.Contains(unescaped, `\`) {
+		return false
+	}
+	return true
 }
 
 func (c HTTPClient) doYAML(

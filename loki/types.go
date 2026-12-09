@@ -133,6 +133,7 @@ type EnvelopeContext struct {
 	ObservedAt          time.Time
 	SourceURI           string
 	SourceInstanceID    string
+	AllowedLabels       []string
 }
 
 // SourceInstance is one bounded Loki source observation.

@@ -154,14 +154,13 @@ func (c HTTPClient) collectLabels(ctx context.Context, target TargetConfig, resu
 		Outcome:               OutcomeObserved,
 	}
 	result.Signals = append(result.Signals, signal)
-	recordObservationStats(signal.FreshnessState, values.redactions > 0, result)
+	recordObservationStats(signal.FreshnessState, false, result)
 	return labelKeys, nil
 }
 
 type labelValueMetadata struct {
 	counts     map[string]int
 	discovered []observabilityv1.LabelValueSet
-	redactions int
 }
 
 func (c HTTPClient) collectAllowedLabelValues(
@@ -208,7 +207,6 @@ func (c HTTPClient) collectAllowedLabelValues(
 		for _, value := range values {
 			safe, ok := sanitizePlaintextLabelValue(value)
 			if !ok {
-				out.redactions++
 				result.Stats.Redactions++
 				continue
 			}
