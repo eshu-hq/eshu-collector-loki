@@ -102,9 +102,13 @@ func canonicalDigestPayload(payload map[string]any) map[string]any {
 	if len(payload) == 0 {
 		return nil
 	}
+	observedAt := payload["observed_at"]
 	out := make(map[string]any, len(payload))
 	for key, value := range payload {
 		if key == "observed_at" || key == "generation_id" {
+			continue
+		}
+		if key == "last_seen_at" && observedAt != nil && value == observedAt {
 			continue
 		}
 		out[key] = value

@@ -46,9 +46,15 @@ func NewClaimedSource(config SourceConfig) (*ClaimedSource, error) {
 	if collectorID == "" {
 		return nil, fmt.Errorf("loki collector instance ID is required")
 	}
+	now := config.Now
+	if now == nil {
+		now = time.Now
+	}
 	factory := config.ClientFactory
 	if factory == nil {
-		factory = defaultClientFactory
+		factory = func(target TargetConfig) (EvidenceClient, error) {
+			return NewHTTPClient(HTTPClientConfig{BaseURL: target.BaseURL, Now: now})
+		}
 	}
 	targets := make(map[string]targetRuntime, len(config.Targets))
 	for i, target := range config.Targets {
@@ -71,10 +77,6 @@ func NewClaimedSource(config SourceConfig) (*ClaimedSource, error) {
 	if len(targets) == 0 {
 		return nil, fmt.Errorf("at least one enabled loki target is required")
 	}
-	now := config.Now
-	if now == nil {
-		now = time.Now
-	}
 	return &ClaimedSource{
 		collectorInstanceID: collectorID,
 		targets:             targets,
@@ -94,7 +96,7 @@ func (s *ClaimedSource) Collect(
 	claim collector.Claim,
 	g grant.Grant,
 ) (collector.Result, error) {
-	if err := grant.Check(g, time.Now()); err != nil {
+	if err := grant.Check(g, s.now().UTC()); err != nil {
 		return collector.Result{}, err
 	}
 	if strings.TrimSpace(claim.InstanceID) != s.collectorInstanceID {
@@ -123,7 +125,7 @@ func (s *ClaimedSource) Collect(
 		return collector.Result{}, transport.NewProviderFailure("loki", transport.FailureRetryable, false, err)
 	}
 
-	startedAt := time.Now()
+	startedAt := s.now()
 	result, err := target.client.CollectObservedMetadata(ctx, target.config)
 	if err != nil {
 		failure := classifiedProviderFailure(err)
@@ -222,6 +224,7 @@ func validateTarget(target TargetConfig) (TargetConfig, error) {
 	}
 	target.Token = strings.TrimSpace(target.Token)
 	target.TenantID = strings.TrimSpace(target.TenantID)
+	target.AllowedLabels = cleanUniqueStringSlice(target.AllowedLabels)
 	target.LabelValueNames = cleanStringSlice(target.LabelValueNames)
 	target.SeriesMatchers = cleanStringSlice(target.SeriesMatchers)
 	if target.ScopeID == "" {
@@ -265,8 +268,9 @@ func (s *ClaimedSource) envelopes(
 	stats := result.Stats
 	stats.Signals = len(result.Signals)
 	stats.Rules = len(result.Rules)
+	stats.ActiveAlerts = len(result.ActiveAlerts)
 	stats.Warnings = len(result.Warnings)
-	envs := make([]collector.Fact, 0, 1+len(result.Signals)+len(result.Rules)+len(result.Warnings))
+	envs := make([]collector.Fact, 0, 1+len(result.Signals)+len(result.Rules)+len(result.ActiveAlerts)+len(result.Warnings))
 	source, err := NewSourceInstanceEnvelope(ctx, result.Source, stats)
 	if err != nil {
 		return nil, err
@@ -281,6 +285,13 @@ func (s *ClaimedSource) envelopes(
 	}
 	for _, rule := range result.Rules {
 		env, err := NewObservedRuleEnvelope(ctx, rule)
+		if err != nil {
+			return nil, err
+		}
+		envs = append(envs, env)
+	}
+	for _, alert := range result.ActiveAlerts {
+		env, err := NewActiveAlertEnvelope(ctx, alert)
 		if err != nil {
 			return nil, err
 		}

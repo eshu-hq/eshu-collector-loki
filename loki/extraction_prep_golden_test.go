@@ -201,7 +201,7 @@ func parityClaim(ps parityScope) testClaimSpec {
 func collectParityResult(t *testing.T, ps parityScope, source *ClaimedSource) testResult {
 	t.Helper()
 
-	got, err := source.Collect(context.Background(), parityTestClaim(t, parityClaim(ps)), testGrant())
+	got, err := source.Collect(context.Background(), parityTestClaim(t, parityClaim(ps)), testGrantAt(parityObservedAt))
 	if err != nil {
 		t.Fatalf("Collect(%s) error = %v, want nil", ps.Name, err)
 	}

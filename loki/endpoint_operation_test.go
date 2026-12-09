@@ -29,7 +29,7 @@ func TestCollectLabelsFailureCarriesEndpointToken(t *testing.T) {
 		t.Fatalf("NewHTTPClient() error = %v, want nil", err)
 	}
 	result := CollectionResult{ObservedAt: time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC)}
-	err = client.collectLabels(t.Context(), TargetConfig{InstanceID: "loki-prod"}, &result)
+	_, err = client.collectLabels(t.Context(), TargetConfig{InstanceID: "loki-prod"}, &result)
 	if err == nil {
 		t.Fatal("collectLabels() error = nil, want provider failure")
 	}

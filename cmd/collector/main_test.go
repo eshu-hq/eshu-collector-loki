@@ -37,6 +37,9 @@ func lokiStub(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/loki/api/v1/rules":
 			w.Header().Set("Content-Type", "application/yaml")
 			_, _ = w.Write([]byte(`{}`))
+		case r.URL.Path == "/prometheus/api/v1/alerts":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":{"alerts":[]}}`))
 		case strings.HasPrefix(r.URL.Path, "/loki/api/v1/label/") && strings.HasSuffix(r.URL.Path, "/values"):
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"status":"success","data":[]}`))

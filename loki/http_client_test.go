@@ -63,6 +63,8 @@ func TestHTTPClientCollectsBoundedLokiMetadata(t *testing.T) {
     annotations:
       summary: Checkout errors
 `))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -110,23 +112,30 @@ func TestHTTPClientCollectsBoundedLokiMetadata(t *testing.T) {
 	rendered := strings.ToLower(anyJSON(t, result))
 	for _, forbidden := range []string{
 		"tenant-secret-prod",
-		"checkout-prod",
-		"billing-prod",
 		"trace-123",
-		"sum(rate",
-		"payment failed",
-		"checkout errors",
+		"trace-1",
 	} {
 		if strings.Contains(rendered, strings.ToLower(forbidden)) {
 			t.Fatalf("result leaked forbidden value %q: %s", forbidden, rendered)
 		}
 	}
+	for _, expected := range []string{
+		"checkout-prod",
+		"billing-prod",
+		"payments",
+		"sum(rate",
+		"checkout errors",
+	} {
+		if !strings.Contains(rendered, strings.ToLower(expected)) {
+			t.Fatalf("result missing allowlisted structural value %q: %s", expected, rendered)
+		}
+	}
 	wantPaths := []string{
 		"/loki/api/v1/labels",
 		"/loki/api/v1/label/app/values",
-		"/loki/api/v1/label/trace_id/values",
 		"/loki/api/v1/series",
 		"/loki/api/v1/rules",
+		"/prometheus/api/v1/alerts",
 	}
 	for i, want := range wantPaths {
 		if !strings.HasPrefix(requested[i], want) {
@@ -148,11 +157,15 @@ func TestHTTPClientRetriesRateLimitedLabels(t *testing.T) {
 				return
 			}
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []map[string]string{}})
 		case "/loki/api/v1/rules":
 			w.Header().Set("Content-Type", "application/yaml")
 			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -209,6 +222,8 @@ func TestHTTPClientDeduplicatesRepeatedSeriesAndRules(t *testing.T) {
   - alert: HighLogErrors
     expr: sum(rate({app="checkout-prod"} |= "payment failed" [5m])) > 0
 `))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}

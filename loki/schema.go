@@ -34,6 +34,9 @@ const KindObservedLogSignal = factschema.FactKindObservabilityObservedLogSignal
 // KindObservedRule identifies live Loki ruler-rule observations.
 const KindObservedRule = factschema.FactKindObservabilityObservedRule
 
+// KindActiveAlert identifies live Loki firing/pending active alert observations.
+const KindActiveAlert = factschema.FactKindObservabilityActiveAlert
+
 // KindCoverageWarning identifies source-local coverage warnings.
 const KindCoverageWarning = factschema.FactKindObservabilityCoverageWarning
 
@@ -41,6 +44,7 @@ var emittedKinds = map[string]struct{}{
 	KindSourceInstance:    {},
 	KindObservedLogSignal: {},
 	KindObservedRule:      {},
+	KindActiveAlert:       {},
 	KindCoverageWarning:   {},
 }
 

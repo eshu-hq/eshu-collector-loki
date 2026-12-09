@@ -26,6 +26,8 @@ func TestCollectRules502DegradesToUnsupportedWarning(t *testing.T) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{
 				"status": "success",
@@ -48,11 +50,13 @@ func TestCollectRules502DegradesToUnsupportedWarning(t *testing.T) {
 		t.Fatalf("NewHTTPClient() error = %v, want nil", err)
 	}
 
+	disableAlerts := false
 	result, err := client.CollectObservedMetadata(context.Background(), TargetConfig{
-		ScopeID:       "loki:tenant:prod",
-		InstanceID:    "loki-prod",
-		BaseURL:       server.URL,
-		ResourceLimit: 50,
+		ScopeID:             "loki:tenant:prod",
+		InstanceID:          "loki-prod",
+		BaseURL:             server.URL,
+		ResourceLimit:       50,
+		CollectActiveAlerts: &disableAlerts,
 	})
 	if err != nil {
 		t.Fatalf("CollectObservedMetadata() error = %v, want nil (rules 502 must degrade, not fail)", err)
@@ -79,8 +83,8 @@ func TestCollectRules502DegradesToUnsupportedWarning(t *testing.T) {
 	if got := len(result.Signals); got != 2 {
 		t.Fatalf("len(Signals) = %d, want 2 retained label-set and series signals", got)
 	}
-	if got, want := result.Stats.PagesFetched, 2; got != want {
-		t.Fatalf("Stats.PagesFetched = %d, want %d (labels + series only; rules 502 takes the 404/405 path with no increment)", got, want)
+	if got, want := result.Stats.PagesFetched, 3; got != want {
+		t.Fatalf("Stats.PagesFetched = %d, want %d (labels + label-values + series only; rules 502 takes the 404/405 path with no increment)", got, want)
 	}
 }
 
@@ -94,6 +98,8 @@ func TestCollectRules500StillFails(t *testing.T) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []map[string]string{}})
 		case "/loki/api/v1/rules":
@@ -188,6 +194,8 @@ func TestCollectSeries502StillFails(t *testing.T) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout"}})
 		case "/loki/api/v1/series":
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte("gateway exploded"))
@@ -282,6 +290,8 @@ func TestCollectRules502DoesNotRetry(t *testing.T) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []map[string]string{}})
 		case "/loki/api/v1/rules":
@@ -299,11 +309,13 @@ func TestCollectRules502DoesNotRetry(t *testing.T) {
 		t.Fatalf("NewHTTPClient() error = %v, want nil", err)
 	}
 
+	disableAlerts := false
 	result, err := client.CollectObservedMetadata(context.Background(), TargetConfig{
-		ScopeID:       "loki:tenant:prod",
-		InstanceID:    "loki-prod",
-		BaseURL:       server.URL,
-		ResourceLimit: 50,
+		ScopeID:             "loki:tenant:prod",
+		InstanceID:          "loki-prod",
+		BaseURL:             server.URL,
+		ResourceLimit:       50,
+		CollectActiveAlerts: &disableAlerts,
 	})
 	if err != nil {
 		t.Fatalf("CollectObservedMetadata() error = %v, want nil", err)

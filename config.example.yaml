@@ -36,10 +36,13 @@ config:
       # tenant_id: example-tenant
       # tenant_id_env: LOKI_TENANT_ID
       resource_limit: 50
-      # label_value_names: [__name__]
+      # allowed_labels: [cluster, namespace, app, service, service_name, container, job]
+      # label_value_names: [app, namespace]
       # max_label_values_per_label: 100
-      # series_matchers: ['{job="example"}']
+      # series_matchers: ['{namespace=~".+"}']
       # series_lookback: 24h
+      # collect_volume: false
+      # collect_active_alerts: true
       stale_after: 24h
       enabled: true
   limits:

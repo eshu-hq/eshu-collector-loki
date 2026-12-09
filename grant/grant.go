@@ -9,7 +9,7 @@
 // #4047 gate. The draft terms live in PRODUCER_GRANT_DRAFT.md in
 // eshu-hq/eshu (go/internal/collector/observability/loki, #8860):
 // producer dev.eshu.collector.loki, version 0.1.2, scope loki, authority
-// mode core_issued_grant, covering the four observed kinds at schema 1.0.0
+// mode core_issued_grant, covering the five observed kinds at schema 1.0.0
 // with a bounded lifetime.
 //
 // STUB: Check verifies grant shape, producer identity, version, scope,
@@ -55,6 +55,7 @@ var coveredKinds = []string{
 	"observability.source_instance",
 	"observability.observed_log_signal",
 	"observability.observed_rule",
+	"observability.active_alert",
 	"observability.coverage_warning",
 }
 

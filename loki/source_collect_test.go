@@ -66,7 +66,11 @@ func testClaim() collector.Claim {
 }
 
 func testGrant() grant.Grant {
-	now := time.Now().UTC()
+	return testGrantAt(time.Now().UTC())
+}
+
+func testGrantAt(now time.Time) grant.Grant {
+	now = now.UTC()
 	return grant.Grant{
 		ProducerID: grant.ProducerID,
 		Version:    grant.Version,
@@ -75,6 +79,7 @@ func testGrant() grant.Grant {
 			{Kind: KindSourceInstance, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindObservedLogSignal, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindObservedRule, SchemaVersions: []string{SchemaVersionV1}},
+			{Kind: KindActiveAlert, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindCoverageWarning, SchemaVersions: []string{SchemaVersionV1}},
 		},
 		IssuedAt:  now,
@@ -152,6 +157,7 @@ func grantContract() collector.Contract {
 			declare(KindSourceInstance),
 			declare(KindObservedLogSignal),
 			declare(KindObservedRule),
+			declare(KindActiveAlert),
 			declare(KindCoverageWarning),
 		},
 	}

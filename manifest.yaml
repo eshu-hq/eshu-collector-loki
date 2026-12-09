@@ -40,6 +40,12 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+    - kind: observability.active_alert
+      payloadSchemaRef: observability.active_alert
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
     - kind: observability.coverage_warning
       payloadSchemaRef: observability.coverage_warning
       schemaVersions:

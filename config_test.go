@@ -59,8 +59,10 @@ func TestParseConfigDefaultsAndMapping(t *testing.T) {
 		"scope_id": " loki:tenant:test ", "instance_id": " test ",
 		"base_url": " http://loki.example.invalid/ ", "path_prefix": " /loki/ ",
 		"token_env": " LOKI_TOKEN ", "tenant_id_env": " LOKI_TENANT ",
-		"resource_limit": 25, "label_value_names": []any{" __name__ ", "", "__name__"},
+		"resource_limit": 750, "allowed_labels": []any{" app ", "namespace", "app"},
+		"label_value_names":          []any{" __name__ ", "", "__name__"},
 		"max_label_values_per_label": 10, "series_matchers": []any{`{job="x"}`, " "},
+		"collect_volume": true, "collect_active_alerts": false,
 		"series_lookback": "12h", "stale_after": "24h", "enabled": true,
 		"declared_ids": []any{" a ", "a", ""}, "observed_only_hint": true,
 	}}, "limits": map[string]any{"max_result_bytes": 1000000}}, env)
@@ -75,8 +77,14 @@ func TestParseConfigDefaultsAndMapping(t *testing.T) {
 	if target.Token != "secret-value" || target.TenantID != "tenant-1" {
 		t.Fatalf("credentials = %+v, want the trimmed environment values", target)
 	}
-	if target.ResourceLimit != 25 || target.MaxLabelValuesPerLabel != 10 {
+	if target.ResourceLimit != 750 || target.MaxLabelValuesPerLabel != 10 {
 		t.Fatalf("limits = %+v", target)
+	}
+	if !reflect.DeepEqual(target.AllowedLabels, []string{"app", "namespace"}) {
+		t.Fatalf("AllowedLabels = %v, want [app namespace]", target.AllowedLabels)
+	}
+	if !target.CollectVolume || target.CollectActiveAlerts == nil || *target.CollectActiveAlerts {
+		t.Fatalf("collection flags = volume:%v alerts:%v, want true/false", target.CollectVolume, target.CollectActiveAlerts)
 	}
 	if !reflect.DeepEqual(target.LabelValueNames, []string{"__name__"}) {
 		t.Fatalf("LabelValueNames = %v, want trimmed and de-duplicated", target.LabelValueNames)
