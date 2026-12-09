@@ -404,3 +404,41 @@ func TestCollectLabelsDoesNotDoubleCountRedactions(t *testing.T) {
 		t.Fatalf("Stats.Redactions = %d, want 1 (not double-counted)", res.Stats.Redactions)
 	}
 }
+
+// TestIsDeniedLabelRejectsPIIAndHighCardinalityVariants pins the deny-list
+// backstop: common PII and high-cardinality label variants stay rejected even
+// when an operator lists them in allowed_labels, while the default structural
+// labels survive.
+func TestIsDeniedLabelRejectsPIIAndHighCardinalityVariants(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{
+		"instance_id", "user_name", "session", "email_address", "pod_id",
+		"user_agent", "customer_user", "browser_session_key", "contact_email",
+		"ec2_instance", "pod_template_hash", "parent_trace", "USER_NAME",
+	} {
+		if !isDeniedLabel(name) {
+			t.Errorf("isDeniedLabel(%q) = false, want true", name)
+		}
+	}
+	for _, name := range defaultAllowedLabels {
+		if isDeniedLabel(name) {
+			t.Errorf("isDeniedLabel(default %q) = true, want false", name)
+		}
+	}
+
+	allowed := resolveAllowedLabels([]string{"app", "instance_id", "user_name", "session", "email_address", "region"})
+	if got := sortedAllowedLabels(allowed); !reflect.DeepEqual(got, []string{"app", "region"}) {
+		t.Fatalf("resolveAllowedLabels() = %v, want [app region]", got)
+	}
+	kept, _ := filterStreamLabels(map[string]string{
+		"app":           "checkout",
+		"instance_id":   "CANARY-INSTANCE-ID-881",
+		"user_name":     "CANARY-USER-NAME-882",
+		"session":       "CANARY-SESSION-883",
+		"email_address": "canary-884@example.test",
+	}, allowed)
+	if !reflect.DeepEqual(kept, map[string]string{"app": "checkout"}) {
+		t.Fatalf("filterStreamLabels() = %v, want only app", kept)
+	}
+}

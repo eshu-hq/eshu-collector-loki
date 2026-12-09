@@ -1,6 +1,8 @@
 # ADR-0001: The manifest owns the full four-kind emission
 
-Status: Accepted
+> Extended in v0.1.3 to five kinds with `observability.active_alert`; see `manifest.yaml` and [Facts](../reference/facts.md) for current truth.
+
+Status: Accepted (extended to five kinds in `manifest.yaml`)
 Date: recorded in `manifest.yaml` and `doc.go` (satellite release v0.1.2)
 
 ## Context

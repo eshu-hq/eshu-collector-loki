@@ -6,7 +6,7 @@ This folder holds architecture decision records (ADRs) for eshu-collector-loki: 
 
 | ADR | Title | Status |
 | --- | --- | --- |
-| [ADR-0001](0001-full-four-kind-emission.md) | The manifest owns the full four-kind emission | Accepted |
+| [ADR-0001](0001-full-four-kind-emission.md) | The manifest owns the full emission (originally four kinds; extended to five in `manifest.yaml`) | Accepted |
 
 
 ## Format
