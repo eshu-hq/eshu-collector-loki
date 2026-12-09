@@ -46,7 +46,7 @@ const (
 // after cutover. Declared Loki evidence stays core/GitOps-owned and is
 // NOT covered: the extracted collector must never emit declared kinds.
 // observability.observed_log_signal is emitted only by this producer; the
-// other three kinds are shared with the grafana, prometheus-mimir, and
+// other four kinds are shared with the grafana, prometheus-mimir, and
 // tempo collectors for their own providers, and the grant's producer
 // identity plus scope is what separates authorities, not the kind names.
 // Unexported so no importer can shrink or widen coverage and still pass
