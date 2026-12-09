@@ -32,6 +32,8 @@ func TestHTTPClientMarksTruncatedSeriesWhenLimitExceeded(t *testing.T) {
 		case "/loki/api/v1/rules":
 			w.Header().Set("Content-Type", "application/yaml")
 			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -61,20 +63,18 @@ func TestHTTPClientMarksTruncatedSeriesWhenLimitExceeded(t *testing.T) {
 	assertWarningReason(t, result.Warnings, WarningTruncated)
 }
 
-func TestHTTPClientMarksTruncatedSeriesWhenLabelSetConsumesCapBudget(t *testing.T) {
+func TestHTTPClientSeparatesLabelSetAndSeriesBudgets(t *testing.T) {
 	t.Parallel()
 
-	// The label-set signal from collectLabels is appended to result.Signals
-	// BEFORE the series loop, so it consumes resource_limit budget. With a
-	// non-empty /labels result + exactly 2 distinct series + resource_limit=2,
-	// the label-set signal (1) plus the first series (2) fills the cap, and the
-	// second series is dropped by `len(result.Signals) >= limit`. Inferring
-	// truncation from the distinct-series count (len(seen)==2, not > 2) missed
-	// this real drop; detection must key off the actual cap-skip.
+	// The label-set signal from collectLabels has its own budget separate from
+	// collectSeries: with a non-empty /labels result (1 label_set) + 2 distinct
+	// series + resource_limit=2, all 3 signals are retained without truncation.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout-prod", "billing-prod"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{
 				"status": "success",
@@ -86,6 +86,8 @@ func TestHTTPClientMarksTruncatedSeriesWhenLabelSetConsumesCapBudget(t *testing.
 		case "/loki/api/v1/rules":
 			w.Header().Set("Content-Type", "application/yaml")
 			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -106,25 +108,23 @@ func TestHTTPClientMarksTruncatedSeriesWhenLabelSetConsumesCapBudget(t *testing.
 	if err != nil {
 		t.Fatalf("CollectObservedMetadata() error = %v, want nil", err)
 	}
-	// label-set signal + 1 series retained; 2nd series dropped by the cap.
-	if got, want := len(result.Signals), 2; got != want {
+	if got, want := len(result.Signals), 3; got != want {
 		t.Fatalf("len(Signals) = %d, want %d", got, want)
 	}
-	if !result.Stats.Truncated {
-		t.Fatal("Stats.Truncated = false, want true (a series was dropped by the cap after the label-set signal consumed budget)")
+	if result.Stats.Truncated {
+		t.Fatal("Stats.Truncated = true, want false (label_set must not steal series budget)")
 	}
-	assertWarningReason(t, result.Warnings, WarningTruncated)
 }
 
 func TestHTTPClientNoTruncationWhenLabelSetPlusSeriesFitLimit(t *testing.T) {
 	t.Parallel()
 
-	// Non-empty /labels (1 label-set signal) + 1 series + resource_limit=2:
-	// both fit exactly, nothing is dropped, so no truncation warning must fire.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/loki/api/v1/labels":
 			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"app"}})
+		case "/loki/api/v1/label/app/values":
+			writeJSON(t, w, map[string]any{"status": "success", "data": []string{"checkout-prod"}})
 		case "/loki/api/v1/series":
 			writeJSON(t, w, map[string]any{
 				"status": "success",
@@ -133,6 +133,8 @@ func TestHTTPClientNoTruncationWhenLabelSetPlusSeriesFitLimit(t *testing.T) {
 		case "/loki/api/v1/rules":
 			w.Header().Set("Content-Type", "application/yaml")
 			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -187,6 +189,8 @@ func TestHTTPClientMarksTruncatedRulesWhenLimitExceeded(t *testing.T) {
   - alert: RuleThree
     expr: up == 0
 `))
+		case "/prometheus/api/v1/alerts":
+			writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 		default:
 			t.Fatalf("unexpected request path %q", r.URL.Path)
 		}
@@ -245,6 +249,8 @@ func TestHTTPClientNoTruncationWarningAtOrUnderLimit(t *testing.T) {
 				case "/loki/api/v1/rules":
 					w.Header().Set("Content-Type", "application/yaml")
 					_, _ = w.Write([]byte("{}\n"))
+				case "/prometheus/api/v1/alerts":
+					writeJSON(t, w, map[string]any{"status": "success", "data": map[string]any{"alerts": []any{}}})
 				default:
 					t.Fatalf("unexpected request path %q", r.URL.Path)
 				}

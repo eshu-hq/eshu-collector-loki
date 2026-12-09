@@ -19,6 +19,7 @@ func draftGrant() Grant {
 			{Kind: "observability.source_instance", SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: "observability.observed_log_signal", SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: "observability.observed_rule", SchemaVersions: []string{SchemaVersionV1}},
+			{Kind: "observability.active_alert", SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: "observability.coverage_warning", SchemaVersions: []string{SchemaVersionV1}},
 		},
 		IssuedAt:  now,
@@ -47,7 +48,7 @@ func TestCheckFailsClosed(t *testing.T) {
 		{"foreign producer", func(g *Grant) { g.ProducerID = "dev.eshu.collector.grafana" }},
 		{"wrong version", func(g *Grant) { g.Version = "9.9.9" }},
 		{"wrong scope", func(g *Grant) { g.Scope = "grafana" }},
-		{"missing kind", func(g *Grant) { g.Kinds = g.Kinds[:3] }},
+		{"missing kind", func(g *Grant) { g.Kinds = g.Kinds[:4] }},
 		{"extra declared kind", func(g *Grant) {
 			g.Kinds = append(g.Kinds, KindGrant{Kind: "observability.declared_dashboard", SchemaVersions: []string{SchemaVersionV1}})
 		}},
@@ -75,8 +76,8 @@ func TestCoveredKindsCopyCannotWeakenCheck(t *testing.T) {
 	t.Parallel()
 
 	covered := CoveredKinds()
-	if len(covered) != 4 {
-		t.Fatalf("len(CoveredKinds()) = %d, want 4", len(covered))
+	if len(covered) != 5 {
+		t.Fatalf("len(CoveredKinds()) = %d, want 5", len(covered))
 	}
 	covered[0] = "observability.declared_dashboard"
 	again := CoveredKinds()

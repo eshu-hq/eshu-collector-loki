@@ -31,15 +31,14 @@ const (
 )
 
 // FactKinds returns the fact kinds this collector manifest-owns, in manifest
-// order: the full four-kind emission (arbiter verdict eshu-hq/eshu#9202,
-// satellite release v0.1.2). The emission edge still checks the
-// core-issued producer grant via grant.CoveredKinds before any provider
-// contact.
+// order. The emission edge checks the core-issued producer grant via
+// grant.CoveredKinds before any provider contact.
 func FactKinds() []string {
 	return []string{
 		loki.KindSourceInstance,
 		loki.KindObservedLogSignal,
 		loki.KindObservedRule,
+		loki.KindActiveAlert,
 		loki.KindCoverageWarning,
 	}
 }

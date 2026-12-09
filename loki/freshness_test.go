@@ -173,7 +173,7 @@ func TestCollectFreshnessHintIsContentDigestAndStableAcrossRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClaimedSource() error = %v", err)
 	}
-	third, err := nowSource1.Collect(context.Background(), claim2, testGrant())
+	third, err := nowSource1.Collect(context.Background(), claim2, testGrantAt(t1.Add(24*time.Hour)))
 	if err != nil {
 		t.Fatalf("third Collect() error = %v", err)
 	}

@@ -109,6 +109,13 @@ func testSnapshot() loki.CollectionResult {
 			Outcome:          loki.OutcomeObserved,
 			FreshnessState:   loki.FreshnessCurrent,
 		}},
+		ActiveAlerts: []loki.ActiveAlert{{
+			AlertUID: "alert-1",
+			RuleName: "HighLogErrors",
+			State:    "firing",
+			Severity: "page",
+			Labels:   map[string]string{"service": "checkout", "severity": "page"},
+		}},
 		Warnings: []loki.Warning{{
 			ResourceClass: loki.ResourceClassRule,
 			Reason:        loki.WarningUnsupported,

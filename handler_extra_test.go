@@ -5,7 +5,11 @@ package collector
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,5 +122,72 @@ func TestHandlerNowDefaultsToWallClock(t *testing.T) {
 	after := time.Now()
 	if got.Before(before.Add(-time.Minute)) || got.After(after.Add(time.Minute)) {
 		t.Errorf("now() = %v, want approximately the wall clock", got)
+	}
+}
+
+// TestHandlerRedactionCanaryStripsCredentialsAndDisallowedLabels proves the
+// full Handler -> HTTPClient -> Result/Summary pipeline emits allowlisted
+// structural metadata while never leaking bearer tokens, tenant IDs, or
+// disallowed high-cardinality labels into Result or Summary JSON.
+func TestHandlerRedactionCanaryStripsCredentialsAndDisallowedLabels(t *testing.T) {
+	t.Parallel()
+
+	const (
+		tokenCanary  = "HANDLER-BEARER-CANARY-771"
+		tenantCanary = "HANDLER-TENANT-CANARY-772"
+		podCanary    = "HANDLER-POD-CANARY-773"
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/loki/api/v1/labels":
+			_, _ = w.Write([]byte(`{"status":"success","data":["app","namespace","pod"]}`))
+		case "/loki/api/v1/label/app/values":
+			_, _ = w.Write([]byte(`{"status":"success","data":["checkout-prod"]}`))
+		case "/loki/api/v1/label/namespace/values":
+			_, _ = w.Write([]byte(`{"status":"success","data":["payments"]}`))
+		case "/loki/api/v1/series":
+			_, _ = w.Write([]byte(`{"status":"success","data":[{"app":"checkout-prod","namespace":"payments","pod":"` + podCanary + `"}]}`))
+		case "/loki/api/v1/rules":
+			w.Header().Set("Content-Type", "application/yaml")
+			_, _ = w.Write([]byte("{}\n"))
+		case "/prometheus/api/v1/alerts":
+			_, _ = w.Write([]byte(`{"status":"success","data":{"alerts":[]}}`))
+		default:
+			t.Fatalf("unexpected request path %q", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	fixedNow := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	handler := Handler{
+		Getenv:     envWith(map[string]string{"LOKI_TOK": tokenCanary, "LOKI_TEN": tenantCanary}),
+		Now:        func() time.Time { return fixedNow },
+		HTTPClient: server.Client(),
+	}
+	cfg := testConfig(server.URL, map[string]any{
+		"token_env":     "LOKI_TOK",
+		"tenant_id_env": "LOKI_TEN",
+	})
+	result, summary := handler.Handle(context.Background(), testRequest(cfg))
+	if result.State != sdk.ResultComplete {
+		t.Fatalf("state = %q (failure %q), want complete", result.State, summary.FailureClass)
+	}
+	resBytes, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("marshal result: %v", err)
+	}
+	sumBytes, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatalf("marshal summary: %v", err)
+	}
+	combined := string(resBytes) + "\n" + string(sumBytes)
+	for _, canary := range []string{tokenCanary, tenantCanary, podCanary} {
+		if strings.Contains(combined, canary) {
+			t.Fatalf("canary %q leaked into handler output", canary)
+		}
+	}
+	if !strings.Contains(string(resBytes), "checkout-prod") || !strings.Contains(string(resBytes), "payments") {
+		t.Fatalf("allowlisted structural labels missing from handler result: %s", string(resBytes))
 	}
 }

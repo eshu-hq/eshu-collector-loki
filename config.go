@@ -66,9 +66,12 @@ type rawTarget struct {
 	TenantID               string   `json:"tenant_id"`
 	TenantIDEnv            string   `json:"tenant_id_env"`
 	ResourceLimit          int      `json:"resource_limit"`
+	AllowedLabels          []string `json:"allowed_labels"`
 	LabelValueNames        []string `json:"label_value_names"`
 	MaxLabelValuesPerLabel int      `json:"max_label_values_per_label"`
 	SeriesMatchers         []string `json:"series_matchers"`
+	CollectVolume          bool     `json:"collect_volume"`
+	CollectActiveAlerts    *bool    `json:"collect_active_alerts"`
 	SeriesLookback         string   `json:"series_lookback"`
 	StaleAfter             string   `json:"stale_after"`
 	Enabled                bool     `json:"enabled"`
@@ -171,9 +174,12 @@ func mapTarget(target rawTarget, getenv func(string) string) (loki.TargetConfig,
 		Token:                  token,
 		TenantID:               tenantID,
 		ResourceLimit:          target.ResourceLimit,
+		AllowedLabels:          cleanStrings(target.AllowedLabels),
 		LabelValueNames:        cleanStrings(target.LabelValueNames),
 		MaxLabelValuesPerLabel: target.MaxLabelValuesPerLabel,
 		SeriesMatchers:         cleanStrings(target.SeriesMatchers),
+		CollectVolume:          target.CollectVolume,
+		CollectActiveAlerts:    target.CollectActiveAlerts,
 		SeriesLookback:         seriesLookback,
 		StaleAfter:             staleAfter,
 		Enabled:                target.Enabled,

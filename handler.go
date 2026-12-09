@@ -132,7 +132,7 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 	if factory == nil {
 		doer := h.HTTPClient
 		factory = func(target loki.TargetConfig) (loki.EvidenceClient, error) {
-			return loki.NewHTTPClient(loki.HTTPClientConfig{BaseURL: target.BaseURL, Client: doer})
+			return loki.NewHTTPClient(loki.HTTPClientConfig{BaseURL: target.BaseURL, Client: doer, Now: h.now})
 		}
 	}
 	source, err := loki.NewClaimedSource(loki.SourceConfig{

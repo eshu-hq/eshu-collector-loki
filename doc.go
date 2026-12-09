@@ -8,15 +8,18 @@
 // The host writes one bounded collector-sdk/v1alpha1 Request to the process's
 // standard input and reads one collector-sdk/v1alpha1 Result from its standard
 // output. The package turns that Request into bounded Loki REST reads and the
-// Result into observability facts. The manifest owns the full four-kind
-// emission (eshu-hq/eshu#9202 arbiter verdict, satellite release v0.1.2);
-// the emission edge still checks the core-issued producer grant before any
-// provider contact. The host builds the durable envelope,
+// Result into observability facts. The manifest owns the observed kinds
+// (source_instance, observed_log_signal, observed_rule, active_alert,
+// coverage_warning); the emission edge still checks the core-issued producer
+// grant before any provider contact. The host builds the durable envelope,
 // validates the Result, and owns claims, leases, and commits.
 //
-// The producer never persists log lines, raw LogQL, label values, tenant IDs,
-// tenant headers, credentials, or provider response bodies. Provider failures
-// return as bounded failure classes; the producer never decides
+// The producer emits allowlisted low-cardinality structural labels, sanitized
+// LogQL rule metadata, optional volume summaries, and active alerts, while
+// structurally refusing raw log-line query endpoints (/query, /query_range)
+// and never persisting raw log bodies, high-cardinality/PII labels, tenant
+// IDs, tenant headers, credentials, or provider response bodies. Provider
+// failures return as bounded failure classes; the producer never decides
 // retryable-vs-terminal claim fate beyond the class it reports.
 //
 // Boundary: this package imports only the published SDK modules

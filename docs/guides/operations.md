@@ -28,13 +28,13 @@ Manifest identity, for your runbook: `dev.eshu.collector.loki`, version `0.1.2`,
 
 ## The claim deadline, and why size matters
 
-Each claim runs against a hard clock. The host kills the process at the initial lease expiry, so the collector stops starting provider calls `min(2s, 5% of remaining time)` early and returns a retryable `claim_deadline_exceeded` with no facts instead of dying mid-read. Reads run sequentially (labels, then series, then rules), so a large target needs a worker lease sized to match. If you see deadline results clustering on one target, that's your first knob.
+Each claim runs against a hard clock. The host kills the process at the initial lease expiry, so the collector stops starting provider calls `min(2s, 5% of remaining time)` early and returns a retryable `claim_deadline_exceeded` with no facts instead of dying mid-read. Reads run sequentially (labels and allowlisted label values, series, optional index volume, rules, then active alerts), so a large target needs a worker lease sized to match. If you see deadline results clustering on one target, that's your first knob.
 
 ## Signals you'll actually see
 
 Results land in one of four states, and learning to read them saves you a lot of guessing:
 
-- `complete` means labels, series, and rules each finished on their own. Nothing to do.
+- `complete` means labels, series, optional volume, rules, and active alerts each finished on their own. Nothing to do.
 - `partial` means you got facts plus at least one coverage warning, say a permission gap, an unsupported ruler, throttling, or truncation. Facts still commit, so treat this as "useful, with footnotes."
 - `retryable` means try again later. You'll see `retryable`, `claim_deadline_exceeded`, or `canceled`, with `retry_after_seconds` when the provider offered guidance.
 - `terminal` means stop and fix something. Expect classes like `config_invalid`, `credential_missing`, `invalid_claim`, `result_too_large`, or `fact_invalid`.
@@ -74,8 +74,8 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.1` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.5` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.4` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.21` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
-Go version in `go.mod`: `1.26.10`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.
+Go version in `go.mod`: `1.26.11`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.

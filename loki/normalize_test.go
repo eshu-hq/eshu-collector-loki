@@ -100,7 +100,7 @@ func TestNormalizeRuleMarksObservedOnly(t *testing.T) {
 
 	observedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	manual := normalizeRule("prod", ruleGroupResource{Name: "checkout.rules"},
-		ruleResource{Alert: "HighLogErrors"}, TargetConfig{ObservedOnlyHint: true}, observedAt)
+		ruleResource{Alert: "HighLogErrors"}, TargetConfig{ObservedOnlyHint: true}, defaultAllowedLabelMap(), observedAt)
 	if !manual.ManuallyCreated {
 		t.Error("normalizeRule(observed-only, unmatched) ManuallyCreated = false, want true")
 	}

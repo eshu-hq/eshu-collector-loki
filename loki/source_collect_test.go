@@ -66,7 +66,11 @@ func testClaim() collector.Claim {
 }
 
 func testGrant() grant.Grant {
-	now := time.Now().UTC()
+	return testGrantAt(time.Now().UTC())
+}
+
+func testGrantAt(now time.Time) grant.Grant {
+	now = now.UTC()
 	return grant.Grant{
 		ProducerID: grant.ProducerID,
 		Version:    grant.Version,
@@ -75,6 +79,7 @@ func testGrant() grant.Grant {
 			{Kind: KindSourceInstance, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindObservedLogSignal, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindObservedRule, SchemaVersions: []string{SchemaVersionV1}},
+			{Kind: KindActiveAlert, SchemaVersions: []string{SchemaVersionV1}},
 			{Kind: KindCoverageWarning, SchemaVersions: []string{SchemaVersionV1}},
 		},
 		IssuedAt:  now,
@@ -135,7 +140,7 @@ func stubSnapshot() CollectionResult {
 	}
 }
 
-// grantContract mirrors the grant draft: the four observed kinds at schema
+// grantContract mirrors the grant draft: the five observed kinds at schema
 // 1.0.0 with reported confidence. The validator self-check below proves the
 // producer's output satisfies the published SDK's own admission rules.
 func grantContract() collector.Contract {
@@ -152,6 +157,7 @@ func grantContract() collector.Contract {
 			declare(KindSourceInstance),
 			declare(KindObservedLogSignal),
 			declare(KindObservedRule),
+			declare(KindActiveAlert),
 			declare(KindCoverageWarning),
 		},
 	}

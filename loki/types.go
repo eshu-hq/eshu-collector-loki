@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
+	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
 )
 
 const (
@@ -55,6 +56,8 @@ const (
 	ResourceClassLogSignal = "log_signal"
 	// ResourceClassRule marks a Loki ruler rule observation.
 	ResourceClassRule = "rule"
+	// ResourceClassActiveAlert marks a Loki active alert observation.
+	ResourceClassActiveAlert = "active_alert"
 	// SignalKindLabelSet marks a set of label names observed from Loki.
 	SignalKindLabelSet = "label_set"
 	// SignalKindSeries marks bounded Loki series metadata.
@@ -130,6 +133,7 @@ type EnvelopeContext struct {
 	ObservedAt          time.Time
 	SourceURI           string
 	SourceInstanceID    string
+	AllowedLabels       []string
 }
 
 // SourceInstance is one bounded Loki source observation.
@@ -143,17 +147,23 @@ type SourceInstance struct {
 
 // LogSignal is one bounded live Loki label or series observation.
 type LogSignal struct {
-	ProviderObjectID   string
-	SignalKind         string
-	LabelKeys          []string
-	LabelValueCounts   map[string]int
-	LabelValueHashes   map[string][]string
-	SeriesFingerprint  string
-	LastSeenAt         time.Time
-	DeclaredMatchState string
-	FreshnessState     string
-	Outcome            string
-	ManuallyCreated    bool
+	ProviderObjectID      string
+	SignalKind            string
+	LabelKeys             []string
+	LabelValueCounts      map[string]int
+	LabelValueHashes      map[string][]string
+	StreamLabels          map[string]string
+	DiscoveredLabelValues []observabilityv1.LabelValueSet
+	VolumeBytes           *int64
+	VolumeStreams         *int64
+	VolumeEntries         *int64
+	SeriesFingerprint     string
+	LastSeenAt            time.Time
+	LastEvaluationAt      time.Time
+	DeclaredMatchState    string
+	FreshnessState        string
+	Outcome               string
+	ManuallyCreated       bool
 }
 
 // Rule is one bounded live Loki ruler rule observation.
@@ -162,16 +172,42 @@ type Rule struct {
 	Namespace          string
 	GroupName          string
 	RuleName           string
+	Title              string
 	RuleType           string
 	Query              string
+	Expression         string
 	QueryRedacted      bool
+	For                string
+	State              string
 	LabelKeys          []string
 	AnnotationKeys     []string
+	Labels             map[string]string
+	Annotations        map[string]string
+	ReferencedLabels   []observabilityv1.LabelValueSet
+	ActiveAlertCount   *int
+	SanitizedURL       string
 	LastEvaluationAt   time.Time
 	DeclaredMatchState string
 	FreshnessState     string
 	Outcome            string
 	ManuallyCreated    bool
+}
+
+// ActiveAlert is one bounded live Loki firing or pending alert observation.
+type ActiveAlert struct {
+	AlertUID              string
+	Fingerprint           string
+	RuleUID               string
+	RuleName              string
+	GroupName             string
+	State                 string
+	Severity              string
+	Labels                map[string]string
+	Annotations           map[string]string
+	ActiveAt              time.Time
+	UpdatedAt             time.Time
+	SanitizedGeneratorURL string
+	Value                 string
 }
 
 // Warning is one bounded coverage or redaction warning.
@@ -186,6 +222,7 @@ type CollectionStats struct {
 	PagesFetched            int
 	Signals                 int
 	Rules                   int
+	ActiveAlerts            int
 	Warnings                int
 	Redactions              int
 	RateLimits              int
@@ -200,12 +237,13 @@ type CollectionStats struct {
 
 // CollectionResult is one bounded Loki metadata snapshot.
 type CollectionResult struct {
-	Source     SourceInstance
-	Signals    []LogSignal
-	Rules      []Rule
-	Warnings   []Warning
-	ObservedAt time.Time
-	Stats      CollectionStats
+	Source       SourceInstance
+	Signals      []LogSignal
+	Rules        []Rule
+	ActiveAlerts []ActiveAlert
+	Warnings     []Warning
+	ObservedAt   time.Time
+	Stats        CollectionStats
 }
 
 // EvidenceClient fetches bounded Loki metadata for one target.
@@ -237,9 +275,12 @@ type TargetConfig struct {
 	Token                  string
 	TenantID               string
 	ResourceLimit          int
+	AllowedLabels          []string
 	LabelValueNames        []string
 	MaxLabelValuesPerLabel int
 	SeriesMatchers         []string
+	CollectVolume          bool
+	CollectActiveAlerts    *bool
 	StaleAfter             time.Duration
 	// SeriesLookback bounds the /loki/api/v1/series query window's `start`
 	// parameter. It is an independent knob: when zero it falls back to the
@@ -258,6 +299,7 @@ type TargetConfig struct {
 type HTTPClientConfig struct {
 	BaseURL string
 	Client  HTTPDoer
+	Now     func() time.Time
 }
 
 // HTTPDoer is the subset of *http.Client used by HTTPClient.

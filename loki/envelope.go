@@ -32,6 +32,9 @@ func NewSourceInstanceEnvelope(ctx EnvelopeContext, source SourceInstance, stats
 	payload := basePayload(ctx, OutcomeObserved, FreshnessCurrent)
 	payload["resource_count"] = stats.Signals
 	payload["rule_count"] = stats.Rules
+	if stats.ActiveAlerts > 0 {
+		payload["active_alert_count"] = stats.ActiveAlerts
+	}
 	payload["warning_count"] = stats.Warnings
 	payload["pages_fetched"] = stats.PagesFetched
 	payload["partial"] = stats.Partial
@@ -53,6 +56,7 @@ func NewSourceInstanceEnvelope(ctx EnvelopeContext, source SourceInstance, stats
 			SourceClass:      stringPtr(SourceClassObserved),
 			Outcome:          stringPtr(OutcomeObserved),
 			FreshnessState:   stringPtr(FreshnessCurrent),
+			SanitizedURL:     optionalStringPtr(sanitizeURI(ctx.SourceURI)),
 		})
 	}); err != nil {
 		return collector.Fact{}, err
@@ -91,24 +95,33 @@ func NewObservedLogSignalEnvelope(ctx EnvelopeContext, signal LogSignal) (collec
 	setIntMap(payload, "label_value_counts", signal.LabelValueCounts)
 	setStringSliceMap(payload, "label_value_hashes", signal.LabelValueHashes)
 	setTimePayload(payload, "last_seen_at", signal.LastSeenAt)
+	setTimePayload(payload, "last_evaluation_at", signal.LastEvaluationAt)
 	if signal.ManuallyCreated {
 		payload["manually_created"] = true
 		payload["drift_candidate_reason"] = WarningManualProviderResource
 	}
 	setRedactionState(payload)
+	allowed := resolveAllowedLabels(ctx.AllowedLabels)
 	if err := mergeContractPayload(payload, func() (map[string]any, error) {
 		return factschema.EncodeObservabilityObservedLogSignal(observabilityv1.ObservedLogSignal{
-			SourceInstanceID:     ctx.SourceInstanceID,
-			ProviderObjectUID:    recordID,
-			SeriesFingerprint:    optionalStringPtr(signal.SeriesFingerprint),
-			Provider:             stringPtr(SourceKindLoki),
-			SourceKind:           stringPtr(SourceKindLoki),
-			SourceClass:          stringPtr(SourceClassObserved),
-			ResourceClass:        stringPtr(ResourceClassLogSignal),
-			Outcome:              stringPtr(normalizedOutcome(signal.Outcome)),
-			FreshnessState:       stringPtr(normalizedFreshness(signal.FreshnessState)),
-			DriftCandidateReason: optionalStringPtr(payloadString(payload, "drift_candidate_reason")),
-			DeclaredMatchState:   stringPtr(firstNonBlank(signal.DeclaredMatchState, MatchStateNotCompared)),
+			SourceInstanceID:      ctx.SourceInstanceID,
+			ProviderObjectUID:     recordID,
+			SeriesFingerprint:     optionalStringPtr(signal.SeriesFingerprint),
+			Provider:              stringPtr(SourceKindLoki),
+			SourceKind:            stringPtr(SourceKindLoki),
+			SourceClass:           stringPtr(SourceClassObserved),
+			ResourceClass:         stringPtr(ResourceClassLogSignal),
+			Outcome:               stringPtr(normalizedOutcome(signal.Outcome)),
+			FreshnessState:        stringPtr(normalizedFreshness(signal.FreshnessState)),
+			DriftCandidateReason:  optionalStringPtr(payloadString(payload, "drift_candidate_reason")),
+			DeclaredMatchState:    stringPtr(firstNonBlank(signal.DeclaredMatchState, MatchStateNotCompared)),
+			StreamLabels:          sanitizeEnvelopeLabels(signal.StreamLabels, allowed),
+			DiscoveredLabelValues: sanitizeEnvelopeLabelValueSets(signal.DiscoveredLabelValues, allowed),
+			VolumeBytes:           signal.VolumeBytes,
+			VolumeStreams:         signal.VolumeStreams,
+			VolumeEntries:         signal.VolumeEntries,
+			LastSeenAt:            optionalTimePtr(signal.LastSeenAt),
+			LastEvaluationAt:      optionalTimePtr(signal.LastEvaluationAt),
 		})
 	}); err != nil {
 		return collector.Fact{}, err
@@ -154,7 +167,11 @@ func NewObservedRuleEnvelope(ctx EnvelopeContext, rule Rule) (collector.Fact, er
 	setStringSlice(payload, "label_keys", rule.LabelKeys)
 	setStringSlice(payload, "annotation_keys", rule.AnnotationKeys)
 	setTimePayload(payload, "last_evaluation_at", rule.LastEvaluationAt)
-	if strings.TrimSpace(rule.Query) != "" || rule.QueryRedacted {
+	allowed := resolveAllowedLabels(ctx.AllowedLabels)
+	sanitizedExpr, _, exprRedacted := sanitizeLogQL(rule.Expression, allowed)
+	safeLabels, labelsRedacted := filterStringRuleLabels(rule.Labels, allowed)
+	safeAnnotations, annotationsRedacted := filterStringAnnotations(rule.Annotations)
+	if strings.TrimSpace(rule.Query) != "" || rule.QueryRedacted || exprRedacted || labelsRedacted || annotationsRedacted {
 		payload["query_redacted"] = true
 	}
 	if rule.ManuallyCreated {
@@ -168,6 +185,19 @@ func NewObservedRuleEnvelope(ctx EnvelopeContext, rule Rule) (collector.Fact, er
 			ProviderObjectUID:    stringPtr(recordID),
 			RuleGroup:            optionalStringPtr(rule.GroupName),
 			RuleName:             optionalStringPtr(rule.RuleName),
+			Title:                optionalStringPtr(firstNonBlank(rule.Title, rule.RuleName)),
+			GroupName:            optionalStringPtr(rule.GroupName),
+			Namespace:            optionalStringPtr(rule.Namespace),
+			RuleType:             optionalStringPtr(rule.RuleType),
+			Expression:           optionalStringPtr(sanitizedExpr),
+			State:                optionalStringPtr(rule.State),
+			For:                  optionalStringPtr(rule.For),
+			Labels:               safeLabels,
+			Annotations:          safeAnnotations,
+			ReferencedLabels:     sanitizeEnvelopeLabelValueSets(rule.ReferencedLabels, allowed),
+			SanitizedURL:         optionalStringPtr(sanitizeURI(rule.SanitizedURL)),
+			ActiveAlertCount:     rule.ActiveAlertCount,
+			LastEvaluationAt:     optionalTimePtr(rule.LastEvaluationAt),
 			Provider:             stringPtr(SourceKindLoki),
 			SourceKind:           stringPtr(SourceKindLoki),
 			SourceClass:          stringPtr(SourceClassObserved),
@@ -304,7 +334,7 @@ func observabilityFact(
 			ScopeID:      ctx.ScopeID,
 			GenerationID: ctx.GenerationID,
 			FactKey:      stableKey,
-			URI:          strings.TrimSpace(ctx.SourceURI),
+			URI:          sanitizeURI(ctx.SourceURI),
 			RecordID:     strings.TrimSpace(recordID),
 		},
 	}

@@ -114,6 +114,7 @@ func TestExtractionPrepAllKindsAdmitAtV1(t *testing.T) {
 		KindSourceInstance,
 		KindObservedLogSignal,
 		KindObservedRule,
+		KindActiveAlert,
 		KindCoverageWarning,
 	}
 	for _, kind := range kinds {

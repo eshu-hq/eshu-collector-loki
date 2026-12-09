@@ -9,7 +9,7 @@
 // #4047 gate. The draft terms live in PRODUCER_GRANT_DRAFT.md in
 // eshu-hq/eshu (go/internal/collector/observability/loki, #8860):
 // producer dev.eshu.collector.loki, version 0.1.2, scope loki, authority
-// mode core_issued_grant, covering the four observed kinds at schema 1.0.0
+// mode core_issued_grant, covering the five observed kinds at schema 1.0.0
 // with a bounded lifetime.
 //
 // STUB: Check verifies grant shape, producer identity, version, scope,
@@ -46,7 +46,7 @@ const (
 // after cutover. Declared Loki evidence stays core/GitOps-owned and is
 // NOT covered: the extracted collector must never emit declared kinds.
 // observability.observed_log_signal is emitted only by this producer; the
-// other three kinds are shared with the grafana, prometheus-mimir, and
+// other four kinds are shared with the grafana, prometheus-mimir, and
 // tempo collectors for their own providers, and the grant's producer
 // identity plus scope is what separates authorities, not the kind names.
 // Unexported so no importer can shrink or widen coverage and still pass
@@ -55,6 +55,7 @@ var coveredKinds = []string{
 	"observability.source_instance",
 	"observability.observed_log_signal",
 	"observability.observed_rule",
+	"observability.active_alert",
 	"observability.coverage_warning",
 }
 
