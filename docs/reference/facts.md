@@ -26,6 +26,6 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.21` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
-Go version in `go.mod`: `1.26.11`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.
+Go version in `go.mod`: `1.26.12`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.
 
 The manifest ([manifest.yaml](../../manifest.yaml)) stays the source of truth for this list. If a fact kind ever changes, the manifest and this page change together.
