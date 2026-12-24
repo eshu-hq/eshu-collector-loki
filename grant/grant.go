@@ -4,13 +4,11 @@
 // Package grant enforces the core-issued producer grant at the emission
 // edge of the extracted Loki collector.
 //
-// The grant is issued by core under docs/public/reference/
-// component-producer-grants.md (#6709) and installed at cutover under the
-// #4047 gate. The draft terms live in PRODUCER_GRANT_DRAFT.md in
-// eshu-hq/eshu (go/internal/collector/observability/loki, #8860):
-// producer dev.eshu.collector.loki, version 0.1.2, scope loki, authority
-// mode core_issued_grant, covering the five observed kinds at schema 1.0.0
-// with a bounded lifetime.
+// The host delivers a core-issued grant per claim: producer
+// dev.eshu.collector.loki, version 0.1.2, scope loki, covering the five
+// observed kinds at schema 1.0.0 with a bounded lifetime. The manifest
+// declares the same producer identity, version, scope, and kind set the
+// emission edge checks.
 //
 // STUB: Check verifies grant shape, producer identity, version, scope,
 // kind coverage, schema versions, and expiry only. It does NOT verify a
@@ -27,7 +25,7 @@ import (
 )
 
 const (
-	// ProducerID is the first-party producer identity from the grant draft.
+	// ProducerID is the first-party producer identity the emission edge enforces.
 	ProducerID = "dev.eshu.collector.loki"
 	// Version is the draft producer version. It must match
 	// metadata.version at admission.
@@ -36,9 +34,8 @@ const (
 	Scope = "loki"
 	// SchemaVersionV1 is the schema version every covered kind carries.
 	SchemaVersionV1 = "1.0.0"
-	// MaxLifetime bounds grant duration: no non-expiring grants. The
-	// draft's issuance example uses --expires-in 2160h; anything longer
-	// fails closed.
+	// MaxLifetime bounds grant duration: no non-expiring grants. Grants
+	// longer than 2160h fail closed.
 	MaxLifetime = 2160 * time.Hour
 )
 
@@ -129,7 +126,7 @@ func Check(g Grant, now time.Time) error {
 	return nil
 }
 
-// checkCoverage requires exactly the draft kind set, each at schema 1.0.0.
+// checkCoverage requires exactly the covered kind set, each at schema 1.0.0.
 // Extra kinds are denied: after cutover this producer owns only live
 // observed evidence, never declared kinds.
 func checkCoverage(kinds []KindGrant) error {

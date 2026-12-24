@@ -18,8 +18,7 @@
 // claim and enforces the core-issued producer grant (see the grant
 // package) at every emission.
 //
-// Extracted from eshu-hq/eshu go/internal/collector/observability/loki
-// (#8860). Contract payloads merge through the pinned
+// Contract payloads merge through the pinned
 // github.com/eshu-hq/eshu-sdk/factschema module; HTTP transport and failure
 // classification come from the pinned
 // github.com/eshu-hq/eshu-sdk/collector/transport package.

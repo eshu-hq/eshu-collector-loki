@@ -15,8 +15,8 @@ Each entry under `targets` describes one Loki API the collector may read. A clai
 | `targets[].instance_id` | Required. Recorded as the fact source instance. |
 | `targets[].base_url` | Required. The Loki API origin. Plain `http` works for the in-cluster gateway in the example. |
 | `targets[].path_prefix` | Optional path prefix, for gateways that mount Loki below the root. Commented out in the example. |
-| `targets[].token_env` | Optional. The name of the environment variable holding the token. The value itself never belongs in this file. |
-| `targets[].tenant_id` | Optional literal tenant ID, for single-tenant setups where that reads better. |
+| `targets[].token_env` | Optional. The name of the environment variable holding the bearer token, sent as `Authorization: Bearer <value>`. The value itself never belongs in this file. No basic-auth option exists; see the credentials section below. |
+| `targets[].tenant_id` | Optional literal tenant ID, sent as the `X-Scope-OrgID` header. |
 | `targets[].tenant_id_env` | Optional. The name of the environment variable holding the tenant ID. When you set both, this one wins. |
 | `targets[].resource_limit` | A bound on records read per target. The example uses `50`. Hitting the bound surfaces as a truncation warning, not silent loss. |
 | `targets[].allowed_labels` | Optional list of low-cardinality structural label names allowed for plaintext emission across stream labels, discovered label values, LogQL rule references, and rule/alert labels. Defaults to `[app, cluster, container, job, namespace, service, service_name]`. Denied high-cardinality, PII, and credential labels (`pod`, `instance`, `trace_id`, `user_id`, `*secret*`, `*token*`, etc.) are always rejected even if listed here. |
@@ -43,7 +43,24 @@ Unknown keys fail closed, by design. A typo that quietly widened a bound would b
 
 Secrets travel by environment-variable name only. `token_env` and `tenant_id_env` name variables the collector process reads at claim time, so the file itself stays safe to share. If you name a variable and it resolves to nothing, the claim fails as `credential_missing` before any provider contact, and the error names the variable, never a value. Token and tenant values never appear in facts, logs, or statuses.
 
-Give the credential only the read access the metadata GET endpoints (`/loki/api/v1/labels`, `/loki/api/v1/label/{name}/values`, `/loki/api/v1/series`, optional `/loki/api/v1/index/volume`, `/loki/api/v1/rules`, and `/prometheus/api/v1/alerts`) need. This repo doesn't name Loki auth scopes or roles, because the code doesn't define them. And if your target sits behind an in-cluster gateway that needs no credential at all, that's fine too. Just leave the `*_env` keys unset.
+### What the collector actually sends
+
+The HTTP transport (`loki/transport.go`) sends at most two auth-related headers, and only when the matching config is set:
+
+| Header | Config | When to use it |
+| --- | --- | --- |
+| `Authorization: Bearer <value>` | `targets[].token_env` names the environment variable that holds the token | Your Loki endpoint or gateway accepts bearer tokens |
+| `X-Scope-OrgID: <value>` | `targets[].tenant_id` (literal) or `targets[].tenant_id_env` (environment variable, wins when both are set) | Multi-tenant Loki, where every request must name its tenant |
+
+There is no basic-auth, username, password, API-key-header, or TLS client-certificate option in the code. If your endpoint requires basic auth (some hosted Loki setups pair an instance or user ID with a token that way), terminate that auth at a gateway in front of the collector and let the collector use bearer auth or no auth against that gateway. Do not put a `user:token` pair in `token_env` and expect basic auth; the collector will send it verbatim as a bearer value.
+
+If your target sits behind an in-cluster gateway that needs no credential at all, leave `token_env`, `tenant_id`, and `tenant_id_env` unset and the collector sends neither header.
+
+### Minimum read-only access
+
+Give the token only the read access the metadata `GET` endpoints need: `GET /loki/api/v1/labels`, `GET /loki/api/v1/label/{name}/values`, `GET /loki/api/v1/series`, optional `GET /loki/api/v1/index/volume`, `GET /loki/api/v1/rules`, and `GET /prometheus/api/v1/alerts`. The collector never writes to Loki and never calls the log-query endpoints (`/loki/api/v1/query`, `/loki/api/v1/query_range`, `/loki/api/v1/tail`), so the credential never needs write or log-read-by-content access beyond those metadata reads.
+
+On Grafana Cloud, create a Cloud Access Policy token scoped to `logs:read` for the target Loki tenant only (`logs:read` on that tenant is the minimum scope), store the token in the environment variable named by `token_env`, and set `tenant_id_env` (or `tenant_id`) to that tenant so the collector sends `X-Scope-OrgID`. Grafana Cloud's direct `logs-prod-*.grafana.net` endpoints expect HTTP Basic Auth (`<instance_id>:<token>`), which this bearer-only collector never sends, so put an auth-terminating gateway/proxy that accepts bearer tokens in front of it; a bare `Bearer` against the direct endpoint returns 401. For self-managed Loki with `auth_enabled: false`, no token is needed; still set the tenant only if your deployment expects the header. For any other gateway, use its smallest read-only token that can call the six `GET` endpoints above.
 
 ## Grants you'll need before activation
 

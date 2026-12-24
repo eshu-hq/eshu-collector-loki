@@ -3,7 +3,7 @@
 > Extended in v0.1.3 to five kinds with `observability.active_alert`; see `manifest.yaml` and [Facts](../reference/facts.md) for current truth.
 
 Status: Accepted (extended to five kinds in `manifest.yaml`)
-Date: recorded in `manifest.yaml` and `doc.go` (satellite release v0.1.2)
+Date: recorded in `manifest.yaml` (release v0.1.2)
 
 ## Context
 
@@ -11,7 +11,7 @@ This collector emits four core-owned observability kinds. It had to be settled w
 
 ## Decision
 
-Per the arbiter verdict recorded in `manifest.yaml` and `doc.go` (eshu-hq/eshu#9202, satellite release v0.1.2): the manifest owns all four observed kinds in emission order. The emission edge still checks the core-issued producer grant via `grant.CoveredKinds` before any provider contact.
+The manifest owns all four observed kinds in emission order, as recorded in `manifest.yaml`. The emission edge still checks the core-issued producer grant via `grant.CoveredKinds` before any provider contact.
 
 ## Consequences
 

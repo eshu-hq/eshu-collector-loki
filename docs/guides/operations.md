@@ -6,10 +6,10 @@ Day to day, you won't babysit this binary. The host starts it, feeds it one clai
 
 The extension host uses its `process` runner. It writes one bounded `collector-sdk/v1alpha1` Request to stdin and reads one Result from stdout. With no arguments, or with `--sdk-stdio`, the binary serves exactly one claim that way. There's no daemon mode and no HTTP server hiding in here.
 
-For a local smoke test with a recorded request:
+For a local smoke test, replace the placeholder `base_url` in [request.example.json](../../request.example.json) with your Loki endpoint, then run:
 
 ```bash
-collector --sdk-stdio < request.json > result.json
+go run ./cmd/collector --sdk-stdio < request.example.json > result.json
 ```
 
 ## Image and seed
@@ -47,9 +47,9 @@ About metrics, honestly: the manifest declares `telemetry.metricsPrefix: eshu_dp
 
 Start with the boring checks, because they usually win. A `terminal` result with `config_invalid` points at the activation file, so diff it against [config.example.yaml](../../config.example.yaml) and watch for stray keys. `credential_missing` means a named env var didn't resolve in the collector's environment. Check the variable name in config first, then the workload's env.
 
-Repeated `partial` results deserve a look at the warnings. Permission warnings suggest the credential can't see part of Loki. Truncation warnings suggest `resource_limit` or a label cap is doing its job a little too well. An unsupported-ruler warning on a target with no ruler is expected, not a bug.
+Repeated `partial` results deserve a look at the warnings. Permission warnings (`401`/`403` degrade to a permission-hidden warning rather than a hard failure) suggest the credential can't see part of Loki. Check that `token_env` resolves to a read-only token that can call the metadata `GET`s listed in [Configuration](../reference/configuration.md) (on Grafana Cloud, a token scoped to `logs:read` for that tenant, which is the minimum scope), and that `tenant_id` or `tenant_id_env` sends the `X-Scope-OrgID` header your tenant expects. Remember the collector sends `Authorization: Bearer <token>` only; there is no basic-auth option to fall back on, so Grafana Cloud's direct `logs-prod-*.grafana.net` endpoints (which expect HTTP Basic Auth as `<instance_id>:<token>`) need an auth-terminating gateway/proxy that accepts bearer tokens in front of this collector — a bare `Bearer` against the direct endpoint returns 401. Truncation warnings suggest `resource_limit` or a label cap is doing its job a little too well. An unsupported-ruler warning on a target with no ruler is expected, not a bug.
 
-If claims keep coming back `retryable` with `claim_deadline_exceeded`, the target is probably bigger than the lease. Raise the lease, narrow the read with matchers, or both. And when you truly can't tell what's happening, run the binary locally with the activation's config and a recorded request. The stderr health line plus the result JSON usually give the game away.
+If claims keep coming back `retryable` with `claim_deadline_exceeded`, the target is probably bigger than the lease. Raise the lease, narrow the read with matchers, or both. And when you truly can't tell what's happening, run the binary locally with the activation's config and [request.example.json](../../request.example.json). The stderr health line plus the result JSON usually give the game away.
 
 ## Build, test, release
 
@@ -75,7 +75,7 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 | Module | Pin |
 | --- | --- |
 | `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.4` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.21` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.24` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
 Go version in `go.mod`: `1.26.12`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.

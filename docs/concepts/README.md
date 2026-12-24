@@ -2,7 +2,7 @@
 
 ## What this is
 
-A pre-release collector that takes a quick, careful look at a live Loki target and reports what it finds as facts — the small checked records Eshu stores as evidence. It reads labels, series shape, ruler rules, active alerts, and optional index volume stats. Log lines themselves never leave Loki through this code.
+A collector that takes a quick, careful look at a live Loki target and reports what it finds as facts — the small checked records Eshu stores as evidence. It reads labels, series shape, ruler rules, active alerts, and optional index volume stats. Log lines themselves never leave Loki through this code.
 
 ## Why it exists
 

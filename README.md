@@ -1,7 +1,5 @@
 # eshu-collector-loki
 
-Status: pre-release. It isn't the live Loki producer for Eshu yet, and Eshu core still owns admission and storage.
-
 This collector takes a quick, careful look at a live Loki target and reports what it finds as facts, the small checked records Eshu stores as evidence. It reads labels, series shape, and ruler rules. Log lines themselves never leave Loki through this code, which is very much the point.
 
 ```mermaid
@@ -21,13 +19,17 @@ Don't use it to search logs, export log content, or run LogQL for people. It onl
 
 ## Quickest path to a running collector
 
-Eshu's extension host runs the binary for you, but you can smoke-test it locally with a recorded request:
+Eshu's extension host runs the binary for you, but you can smoke-test it locally with the committed example request. Replace the `base_url` in [request.example.json](request.example.json) with your Loki endpoint first (it points at `http://127.0.0.1:3100` as a placeholder):
 
 ```bash
-collector --sdk-stdio < request.json > result.json
+go run ./cmd/collector --sdk-stdio < request.example.json > result.json
 ```
 
-One request goes in on stdin, one result comes out on stdout, and that's the only serving mode. For a real deployment you'll seed the binary from the release image and copy `config.example.yaml` into an activation. Both steps sit in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/configuration.md](docs/reference/configuration.md).
+One request goes in on stdin, one result comes out on stdout, and that's the only serving mode. Without a Loki listening at that address the command still exits 0 with a bounded `retryable` result, which proves the request and config decode cleanly. For a real deployment you'll seed the binary from the release image and copy `config.example.yaml` into an activation. Both steps sit in [docs/guides/operations.md](docs/guides/operations.md) and [docs/reference/configuration.md](docs/reference/configuration.md).
+
+## Authentication
+
+The collector sends at most two headers, and only when you configure them. Set `targets[].token_env` to the name of an environment variable and the collector sends its value as `Authorization: Bearer <token>` on every Loki `GET`. Set `targets[].tenant_id` or `targets[].tenant_id_env` and it sends that value as `X-Scope-OrgID` for multi-tenant Loki. There is no basic-auth, username, or password option in the code, so a gateway that requires basic auth needs to terminate that auth in front of the collector. An in-cluster gateway that needs no credential works with both settings unset. Use the smallest read-only credential your deployment offers: the collector only issues metadata `GET`s (labels, label values, series, optional index volume, ruler rules, and active alerts), so on Grafana Cloud that is an access-policy token scoped to `logs:read` for the target tenant, supplied as the bearer token value where your endpoint accepts bearer auth. Full detail is in [docs/reference/configuration.md](docs/reference/configuration.md).
 
 ## Where to read next
 
@@ -37,7 +39,7 @@ One request goes in on stdin, one result comes out on stdout, and that's the onl
 | fill in an activation file | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | run, ship, or debug the thing | [docs/guides/operations.md](docs/guides/operations.md) |
 
-The files the docs keep pointing at: [config.example.yaml](config.example.yaml), [grant.example.json](grant.example.json), [manifest.yaml](manifest.yaml), and the [Dockerfile](Dockerfile).
+The files the docs keep pointing at: [config.example.yaml](config.example.yaml), [grant.example.json](grant.example.json), [request.example.json](request.example.json), [manifest.yaml](manifest.yaml), and the [Dockerfile](Dockerfile).
 
 ## Related repos
 
