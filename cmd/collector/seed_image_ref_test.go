@@ -6,10 +6,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 
 	collector "github.com/eshu-hq/eshu-collector-loki"
 )
@@ -169,8 +172,8 @@ func TestSeedRejectsInvalidImageRefs(t *testing.T) {
 					env = map[string]string{"COLLECTOR_IMAGE_REF": ref}
 				}
 				code, _, stderr := seedWith(t, dest, env, args...)
-				if code == 0 {
-					t.Fatalf("%s: exit = 0, want a rejection", label)
+				if code != 2 {
+					t.Fatalf("%s: exit = %d, want 2 (usage rejection)", label, code)
 				}
 				if strings.Contains(stderr, "sha512") || strings.Contains(stderr, "evil") || strings.Contains(stderr, "ghcr.io") ||
 					strings.Contains(stderr, "$1") || strings.Contains(stderr, `"`) {
@@ -187,8 +190,9 @@ func TestSeedRejectsInvalidImageRefs(t *testing.T) {
 func TestStampImageRefFailsWithoutAnArtifactImage(t *testing.T) {
 	t.Parallel()
 
-	if _, err := stampImageRef([]byte("spec:\n  artifacts: []\n"), refA); err == nil {
-		t.Fatal("stamping a manifest with no artifact image succeeded")
+	_, err := sdkseed.StampImageRef([]byte("spec:\n  artifacts: []\n"), refA)
+	if !errors.Is(err, sdkseed.ErrManifestImage) {
+		t.Fatalf("stamping a manifest with no artifact image error = %v, want ErrManifestImage", err)
 	}
 }
 
@@ -240,12 +244,12 @@ func TestStampImageRefIsLiteral(t *testing.T) {
 	t.Parallel()
 
 	for _, ref := range []string{`x$1y@sha256:abc`, `x${1}y`, `x$$y`, `\1`, `"quoted"`} {
-		got, err := stampImageRef([]byte("a:\n  image: old\nb: c\n"), ref)
+		got, err := sdkseed.StampImageRef([]byte("a:\n  image: old\nb: c\n"), ref)
 		if err != nil {
-			t.Fatalf("stampImageRef(%q) error = %v", ref, err)
+			t.Fatalf("sdkseed.StampImageRef(%q) error = %v", ref, err)
 		}
 		if want := "a:\n  image: " + ref + "\nb: c\n"; string(got) != want {
-			t.Fatalf("stampImageRef(%q) = %q, want %q", ref, got, want)
+			t.Fatalf("sdkseed.StampImageRef(%q) = %q, want %q", ref, got, want)
 		}
 	}
 }
