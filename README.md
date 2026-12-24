@@ -60,4 +60,4 @@ One line version: run `make ci` before you push, and let [docs/guides/operations
 
 ## Contributing, security, license
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). The license is MIT, see [LICENSE](LICENSE). There's no `SECURITY.md` in this repo, so please don't invent a disclosure address from memory.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). The license is MIT, see [LICENSE](LICENSE). Report security problems privately through [GitHub Private Vulnerability Reporting](https://github.com/eshu-hq/eshu/security/advisories/new); see the [organization security policy](https://github.com/eshu-hq/.github/blob/main/SECURITY.md). Do not open a public issue for a vulnerability.
