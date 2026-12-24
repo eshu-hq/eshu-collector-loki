@@ -33,7 +33,7 @@ type Handler struct {
 }
 
 // Summary is the bounded view of one Handle call, written to stderr for a
-// local run (see Health: the host drops stderr text today). It carries counts
+// local run (see the SDK health package: the host drops stderr text today). It carries counts
 // and bounded identifiers only: never a token, tenant ID, URL, or provider
 // body.
 type Summary struct {

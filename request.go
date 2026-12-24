@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/stdio"
 )
 
 // maxRequestBytes bounds the Request document read from standard input. The
@@ -48,24 +48,39 @@ func DecodeRequest(r io.Reader) (Request, error) {
 	if limited.N <= 0 {
 		return Request{}, fmt.Errorf("decode SDK request: input exceeds %d bytes", maxRequestBytes)
 	}
-	if strings.TrimSpace(request.ProtocolVersion) != sdk.ProtocolVersionV1Alpha1 {
-		return Request{}, fmt.Errorf("protocol_version %q is unsupported", request.ProtocolVersion)
+	if err := stdio.RequireProtocol(request.ProtocolVersion, sdk.ProtocolVersionV1Alpha1); err != nil {
+		return Request{}, err
 	}
 	return request, nil
 }
 
-// requestDecodeCause keeps the JSON error category and drops any quoted value.
+// redactedError carries a message that never quotes untrusted input while
+// keeping the underlying cause on the chain, so callers can still match
+// *json.SyntaxError and *json.UnmarshalTypeError with errors.As.
+type redactedError struct {
+	msg string
+	err error
+}
+
+// Error returns the redacted message.
+func (e redactedError) Error() string { return e.msg }
+
+// Unwrap returns the underlying cause.
+func (e redactedError) Unwrap() error { return e.err }
+
+// requestDecodeCause keeps the JSON error category and drops any quoted value
+// from the message while leaving the original error on the chain.
 func requestDecodeCause(err error) error {
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) {
-		return fmt.Errorf("invalid JSON at byte %d", syntax.Offset)
+		return redactedError{msg: fmt.Sprintf("invalid JSON at byte %d", syntax.Offset), err: err}
 	}
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) {
-		return fmt.Errorf("field %q has the wrong type", typeErr.Field)
+		return redactedError{msg: fmt.Sprintf("field %q has the wrong type", typeErr.Field), err: err}
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return errors.New("input ended early")
+		return redactedError{msg: "input ended early", err: err}
 	}
-	return errors.New("invalid request")
+	return redactedError{msg: "invalid request", err: err}
 }
