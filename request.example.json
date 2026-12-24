@@ -1,0 +1,85 @@
+{
+  "protocol_version": "collector-sdk/v1alpha1",
+  "claim": {
+    "component_id": "dev.eshu.collector.loki",
+    "instance_id": "example",
+    "collector_kind": "loki",
+    "source_system": "loki",
+    "scope": {
+      "id": "loki:tenant:example",
+      "kind": "log_source"
+    },
+    "source_run_id": "run-example",
+    "generation_id": "generation-example",
+    "work_item_id": "work-example",
+    "fencing_token": "1",
+    "attempt": 1,
+    "deadline": "2099-01-01T00:00:00Z",
+    "config_handle": "component-config:loki"
+  },
+  "contract": {
+    "protocol_version": "collector-sdk/v1alpha1",
+    "facts": [
+      {
+        "kind": "observability.source_instance",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "observability.observed_log_signal",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "observability.observed_rule",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "observability.active_alert",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "observability.coverage_warning",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      }
+    ]
+  },
+  "config": {
+    "limits": {
+      "max_result_bytes": 3500000
+    },
+    "targets": [
+      {
+        "base_url": "http://127.0.0.1:3100",
+        "enabled": true,
+        "instance_id": "example",
+        "resource_limit": 50,
+        "scope_id": "loki:tenant:example",
+        "stale_after": "24h"
+      }
+    ]
+  }
+}
