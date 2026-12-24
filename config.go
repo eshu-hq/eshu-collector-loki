@@ -41,6 +41,20 @@ const (
 	maxResultBytesCeiling = 64 << 20
 )
 
+// ResourceUse reports bounded cost in the stderr health line. No dashboard
+// reads it today; the SDK health monitor only carries the value.
+type ResourceUse struct {
+	// MaxResultBytes bounds one claim's encoded result. A result over the
+	// bound fails terminal with result_too_large instead of reaching the
+	// host's standard-output limit.
+	MaxResultBytes int `json:"max_result_bytes"`
+}
+
+// DefaultResourceUse is the collector's starting bound.
+func DefaultResourceUse() ResourceUse {
+	return ResourceUse{MaxResultBytes: DefaultMaxResultBytes}
+}
+
 var envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 // configError is a configuration failure carrying its bounded failure class.

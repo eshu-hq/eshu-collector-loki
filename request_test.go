@@ -5,6 +5,8 @@ package collector
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -66,5 +68,21 @@ func TestDecodeRequestRejectsHostileDocuments(t *testing.T) {
 				t.Fatalf("error echoes input: %v", err)
 			}
 		})
+	}
+}
+
+// TestDecodeRequestKeepsCauseOnTheChain proves the redacted decode message still
+// lets a caller match the underlying JSON error type with errors.As.
+func TestDecodeRequestKeepsCauseOnTheChain(t *testing.T) {
+	t.Parallel()
+
+	_, err := DecodeRequest(strings.NewReader(`{"protocol_version":42}`))
+	var typeErr *json.UnmarshalTypeError
+	if !errors.As(err, &typeErr) {
+		t.Fatalf("DecodeRequest() error = %v, want *json.UnmarshalTypeError on the chain", err)
+	}
+	_, err = DecodeRequest(strings.NewReader(`{"protocol_version":`))
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("DecodeRequest() truncated error = %v, want io.ErrUnexpectedEOF on the chain", err)
 	}
 }
