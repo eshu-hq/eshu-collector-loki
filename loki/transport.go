@@ -236,11 +236,11 @@ func handleStatus(resp *http.Response, result *CollectionResult, resourceClass s
 		result.Stats.RateLimits++
 	case http.StatusBadGateway:
 		if !isOptionalDegrade502Endpoint(endpoint) {
-			return false, LokiError{Provider: "loki", StatusCode: resp.StatusCode, Message: http.StatusText(resp.StatusCode)}
+			return false, HTTPError{Provider: "loki", StatusCode: resp.StatusCode, Message: http.StatusText(resp.StatusCode)}
 		}
 		warning.Reason = WarningUnsupported
 	default:
-		return false, LokiError{Provider: "loki", StatusCode: resp.StatusCode, Message: http.StatusText(resp.StatusCode)}
+		return false, HTTPError{Provider: "loki", StatusCode: resp.StatusCode, Message: http.StatusText(resp.StatusCode)}
 	}
 	result.Warnings = append(result.Warnings, warning)
 	result.Stats.Partial = true
