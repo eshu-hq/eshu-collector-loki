@@ -48,8 +48,8 @@ const (
 // bodies or credential-bearing request details.
 type ProviderFailure = transport.ProviderFailure
 
-// LokiError describes a bounded non-success HTTP response.
-type LokiError = transport.HTTPError
+// HTTPError describes a bounded non-success HTTP response.
+type HTTPError = transport.HTTPError
 
 const (
 	// ResourceClassLogSignal marks a Loki log-signal observation.

@@ -325,7 +325,7 @@ func TestCollectUnknownScopeIsRetryable(t *testing.T) {
 func TestCollectClassifiesProviderFailure(t *testing.T) {
 	t.Parallel()
 
-	providerErr := LokiError{Provider: "loki", StatusCode: 429, Message: "Too Many Requests"}
+	providerErr := HTTPError{Provider: "loki", StatusCode: 429, Message: "Too Many Requests"}
 	source := testSource(t, &stubEvidenceClient{err: providerErr})
 	_, err := source.Collect(context.Background(), testClaim(), testGrant())
 	if err == nil {
@@ -351,7 +351,7 @@ func TestCollectClassifiesTerminalFailures(t *testing.T) {
 	}{
 		{
 			name:         "auth denied http",
-			err:          LokiError{Provider: "loki", StatusCode: http.StatusForbidden, Message: "forbidden token-secret"},
+			err:          HTTPError{Provider: "loki", StatusCode: http.StatusForbidden, Message: "forbidden token-secret"},
 			wantClass:    FailureAuthDenied,
 			wantTerminal: true,
 		},
