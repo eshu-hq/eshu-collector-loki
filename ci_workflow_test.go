@@ -198,6 +198,33 @@ func readCIWorkflow(t *testing.T) workflowFile {
 	return workflow
 }
 
+// golangCIExclusionProblems returns every way a golangci-lint config breaks
+// the zero-exclusion contract (#21, #59): neither linters.exclusions nor
+// formatters.exclusions may be present. In golangci-lint v2 both surfaces
+// suppress checks (formatters.exclusions.paths silences gofumpt on the
+// matched files), so the contract covers both.
+func golangCIExclusionProblems(raw []byte) []string {
+	var cfg struct {
+		Linters struct {
+			Exclusions map[string]any `yaml:"exclusions"`
+		} `yaml:"linters"`
+		Formatters struct {
+			Exclusions map[string]any `yaml:"exclusions"`
+		} `yaml:"formatters"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return []string{fmt.Sprintf("cannot parse .golangci.yml: %v", err)}
+	}
+	var problems []string
+	if len(cfg.Linters.Exclusions) != 0 {
+		problems = append(problems, fmt.Sprintf(".golangci.yml linters.exclusions = %v, want empty (zero exclusions)", cfg.Linters.Exclusions))
+	}
+	if len(cfg.Formatters.Exclusions) != 0 {
+		problems = append(problems, fmt.Sprintf(".golangci.yml formatters.exclusions = %v, want empty (zero exclusions)", cfg.Formatters.Exclusions))
+	}
+	return problems
+}
+
 // TestGolangCIConfigHasNoExclusions keeps the zero-exclusion contract (#21):
 // .golangci.yml must not re-introduce exclusion presets or rules.
 func TestGolangCIConfigHasNoExclusions(t *testing.T) {
@@ -207,15 +234,50 @@ func TestGolangCIConfigHasNoExclusions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cfg struct {
-		Linters struct {
-			Exclusions map[string]any `yaml:"exclusions"`
-		} `yaml:"linters"`
+	if problems := golangCIExclusionProblems(raw); len(problems) > 0 {
+		t.Errorf(".golangci.yml breaks the zero-exclusion contract:\n%s", strings.Join(problems, "\n"))
 	}
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+}
+
+// TestGolangCIConfigDetectsExclusions pins the exclusion gate against
+// suppression on either surface: the clean .golangci.yml passes, and
+// configs that re-introduce linters.exclusions or formatters.exclusions
+// must fail. formatters.exclusions.paths is the live bypass from #59
+// review: before this test it passed the gate while silently suppressing
+// gofumpt on the matched files.
+func TestGolangCIConfigDetectsExclusions(t *testing.T) {
+	t.Parallel()
+
+	clean, err := os.ReadFile(".golangci.yml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Linters.Exclusions) != 0 {
-		t.Errorf(".golangci.yml linters.exclusions = %v, want empty (zero exclusions)", cfg.Linters.Exclusions)
+	if problems := golangCIExclusionProblems(clean); len(problems) != 0 {
+		t.Errorf("clean .golangci.yml: gate reported %v, want no problems", problems)
+	}
+
+	mutants := map[string]string{
+		"linters exclusions paths": `version: "2"
+linters:
+  exclusions:
+    paths:
+      - _test\.go
+`,
+		"linters exclusions presets": `version: "2"
+linters:
+  exclusions:
+    presets: [common-false-positives]
+`,
+		"formatters exclusions paths": `version: "2"
+formatters:
+  exclusions:
+    paths:
+      - _test\.go
+`,
+	}
+	for name, cfg := range mutants {
+		if len(golangCIExclusionProblems([]byte(cfg))) == 0 {
+			t.Errorf("%s: the gate accepted a config with exclusions", name)
+		}
 	}
 }
