@@ -197,3 +197,25 @@ func readCIWorkflow(t *testing.T) workflowFile {
 	}
 	return workflow
 }
+
+// TestGolangCIConfigHasNoExclusions keeps the zero-exclusion contract (#21):
+// .golangci.yml must not re-introduce exclusion presets or rules.
+func TestGolangCIConfigHasNoExclusions(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(".golangci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Linters struct {
+			Exclusions map[string]any `yaml:"exclusions"`
+		} `yaml:"linters"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Linters.Exclusions) != 0 {
+		t.Errorf(".golangci.yml linters.exclusions = %v, want empty (zero exclusions)", cfg.Linters.Exclusions)
+	}
+}
