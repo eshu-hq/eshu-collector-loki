@@ -19,11 +19,11 @@
 # actionlint and image hooks. Pinned to the v2 merge commit, never the tag.
 #
 # Accepted deltas of the move (documented, not silent):
-# - gosec stays advisory on PRs (follow-up #14 stays open and time-gated:
-#   gosec-fail-on-findings is schedule-only, so scheduled findings fail
-#   red exactly as before). The Security-tab SARIF upload moved to the
-#   caller job gosec-sarif (non-PR events only, continue-on-error, fed by
-#   the reusable's gosec-loki artifact).
+# - gosec is blocking on PRs and scheduled runs (gosec-fail-on-findings: true):
+#   eight consecutive weekly scheduled runs (2026-11-02 through 2026-12-21)
+#   passed with 0 findings and 0 false positives (closing #14). The
+#   Security-tab SARIF upload stays in the caller job gosec-sarif (non-PR
+#   events only, continue-on-error, fed by the reusable's gosec-loki artifact).
 # - Scheduled issue filing: the two per-scan steps (govulncheck, gosec)
 #   became one combined caller job, scheduled-findings, because the
 #   reusable cannot report per-lane results to the caller. It fires only
@@ -62,8 +62,9 @@
 # install):
 #   golangci-lint v2.12.2 (config in .golangci.yml)
 #   govulncheck v1.9.0, run with -scan package (Go 1.26 SSA-safe)
-#   gosec v2.30.0, never blocking on PRs; scheduled runs with findings
-#   fail red (follow-up #14)
+#   gosec v2.30.0, blocking on PRs and scheduled runs when SARIF finding
+#   count is nonzero (8 consecutive clean weekly runs 2026-11-02..2026-12-21,
+#   0 findings / 0 false positives; closes #14)
 #   actionlint v1.7.12 (tarball sha256 8aca8db9...a3d8, checked upstream)
 
 name: ci
@@ -221,9 +222,10 @@ jobs:
       # present dependency, so Go PRs scan too.
       run-govulncheck: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflows == 'true' }}
       run-gosec: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true' }}
-      # Findings fail scheduled runs so the failure()-gated findings job
-      # below is reachable; PR runs stay advisory green (follow-up #14).
-      gosec-fail-on-findings: ${{ github.event_name == 'schedule' }}
+      # Blocking on PRs and scheduled runs when SARIF finding count is nonzero
+      # (8 consecutive clean weekly scheduled runs 2026-11-02..2026-12-21,
+      # 0 findings / 0 false positives; closes #14).
+      gosec-fail-on-findings: true
       run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflows == 'true' }}
 
   conformance:

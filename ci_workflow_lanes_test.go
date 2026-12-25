@@ -50,7 +50,7 @@ var effectiveLanes = map[string]string{
 	"run-gosec":              gate("github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true'"),
 	"run-actionlint":         gate("github.event_name != 'pull_request' || needs.changes.outputs.workflows == 'true'"),
 	"boundary-command":       "go test -count=1 -run TestImportBoundaryRejectsCoreAndCrossCollectorImports .",
-	"gosec-fail-on-findings": gate("github.event_name == 'schedule'"),
+	"gosec-fail-on-findings": "true",
 	"image-tag":              "eshu-collector-loki:ci",
 	"image-context":          ".",
 	"module":                 "loki",
@@ -210,26 +210,26 @@ func TestToolPinParity(t *testing.T) {
 	}
 }
 
-// scanFailureProblems returns every way a scan lane breaks its scheduled
-// failure contract. The scan bodies live in the pinned reusable, so the
-// caller owns the gate (the scan must run on schedule and on the paths that
-// can newly expose findings) and the gosec-fail-on-findings schedule gate.
-func scanFailureProblems(gateExpr string, scheduleFails bool) []string {
+// scanFailureProblems returns every way a scan lane breaks its failure
+// contract. The scan bodies live in the pinned reusable, so the caller owns
+// the gate (the scan must run on schedule and on the paths that can newly
+// expose findings) and gosec-fail-on-findings.
+func scanFailureProblems(gateExpr string, failOnFindings bool) []string {
 	var problems []string
 	if !strings.Contains(gateExpr, "github.event_name != 'pull_request'") {
 		problems = append(problems, "scan gate never runs on schedule/push (missing the non-PR short-circuit)")
 	}
-	if !scheduleFails {
-		problems = append(problems, "scheduled findings stay green: triage has nothing loud to ride")
+	if !failOnFindings {
+		problems = append(problems, "findings stay green: PRs and scheduled triage have nothing loud to ride")
 	}
 	return problems
 }
 
 // TestScanLanesFailLoudOnSchedule keeps the govulncheck and gosec promise:
-// Go and dependency changes scan, scheduled runs always scan, scheduled
-// gosec findings fail red, and PR runs stay advisory (findings cannot fail
-// a PR). The reusable fails govulncheck loud by construction and fails
-// gosec only under gosec-fail-on-findings.
+// Go and dependency changes scan, scheduled runs always scan, and gosec
+// findings fail red on both pull requests and scheduled runs (issue #14).
+// The reusable fails govulncheck loud by construction and fails gosec under
+// gosec-fail-on-findings: true.
 func TestScanLanesFailLoudOnSchedule(t *testing.T) {
 	t.Parallel()
 
@@ -238,29 +238,31 @@ func TestScanLanesFailLoudOnSchedule(t *testing.T) {
 	vuln := fmt.Sprint(lanes.With["run-govulncheck"])
 	sec := fmt.Sprint(lanes.With["run-gosec"])
 	failGate := fmt.Sprint(lanes.With["gosec-fail-on-findings"])
-	// Issue #14 (blocking gosec on PRs) stays open and time-gated: the
-	// fail gate must be schedule-only, never true or PR-reachable.
-	if failGate != gate("github.event_name == 'schedule'") {
-		t.Errorf("gosec-fail-on-findings = %q, want the schedule-only gate (issue #14 is time-gated)", failGate)
+	// Issue #14: gosec SARIF finding count is blocking on PRs and scheduled runs.
+	if failGate != "true" {
+		t.Errorf("gosec-fail-on-findings = %q, want %q (gosec must block PRs and scheduled runs)", failGate, "true")
 	}
-	scheduleFails := lanes.Uses == wantUses && strings.Contains(failGate, "schedule")
-	if problems := scanFailureProblems(vuln, scheduleFails); len(problems) > 0 {
+	gosecFails := lanes.Uses == wantUses && failGate == "true"
+	if problems := scanFailureProblems(vuln, lanes.Uses == wantUses); len(problems) > 0 {
 		t.Errorf("govulncheck schedule gate is broken:\n%s", strings.Join(problems, "\n"))
 	}
-	if problems := scanFailureProblems(sec, scheduleFails); len(problems) > 0 {
-		t.Errorf("gosec schedule gate is broken:\n%s", strings.Join(problems, "\n"))
+	if problems := scanFailureProblems(sec, gosecFails); len(problems) > 0 {
+		t.Errorf("gosec failure gate is broken:\n%s", strings.Join(problems, "\n"))
 	}
 	for _, want := range []string{"needs.changes.outputs.deps", "needs.changes.outputs.go"} {
 		if !strings.Contains(vuln, want) {
 			t.Errorf("govulncheck gate %q lacks %s: findings from those paths would go unscanned", vuln, want)
 		}
 	}
+	if !strings.Contains(sec, "needs.changes.outputs.go") {
+		t.Errorf("gosec gate %q lacks needs.changes.outputs.go: Go PR findings would go unscanned", sec)
+	}
 
 	if len(scanFailureProblems("needs.changes.outputs.deps == 'true'", true)) == 0 {
 		t.Error("PR-only gate: the gate accepted a scan that never runs on schedule")
 	}
 	if len(scanFailureProblems(vuln, false)) == 0 {
-		t.Error("advisory-only schedule: the gate accepted findings that stay green on the sweep")
+		t.Error("advisory-only scan: the gate accepted findings that stay green")
 	}
 }
 

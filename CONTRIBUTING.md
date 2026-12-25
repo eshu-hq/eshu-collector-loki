@@ -17,7 +17,7 @@ make ci   # lint + test + race, the whole local contract
 ```
 
 `make lint` runs `go vet`, whole-repo `golangci-lint run` (config in
-`.golangci.yml`, org lint set; no baselines), the gofumpt format check,
+`.golangci.yml`, org lint set; no baselines, no exclusions), the gofumpt format check,
 `go mod tidy -diff`, and the 500-line cap on `.go` files. `make race`
 also enforces the statement-coverage floor (`COVERAGE_FLOOR`, at 90.1%
 and may only rise). `make actionlint` mirrors the actionlint lane.
@@ -45,10 +45,10 @@ script.
 `ci-complete` is the only required check: it fails when a needed job
 fails and passes when lanes were legitimately skipped (docs-only PRs).
 
-Weekly, `govulncheck` and `gosec` run on a schedule. Scheduled findings
-fail the run and the `scheduled-findings` job files or updates one
-combined issue. `gosec` stays advisory on PRs until its false-positive
-rate is measured (issue #14); its SARIF reaches the Security tab through
-the `gosec-sarif` job on non-PR runs. Dependabot proposes weekly grouped
+Weekly, `govulncheck` and `gosec` run on a schedule. `gosec` findings fail
+both PR and scheduled runs (`gosec-fail-on-findings: true`), and scheduled
+findings fail the run so the `scheduled-findings` job files or updates one
+combined issue; its SARIF reaches the Security tab through the
+`gosec-sarif` job on non-PR runs. Dependabot proposes weekly grouped
 `gomod` and `github-actions` bumps. `make ci` runs the conformance script
 too.
