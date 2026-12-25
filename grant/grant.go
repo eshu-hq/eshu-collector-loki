@@ -5,7 +5,7 @@
 // edge of the extracted Loki collector.
 //
 // The host delivers a core-issued grant per claim: producer
-// dev.eshu.collector.loki, version 0.1.2, scope loki, covering the five
+// dev.eshu.collector.loki, version 0.2.0, scope loki, covering the five
 // observed kinds at schema 1.0.0 with a bounded lifetime. The manifest
 // declares the same producer identity, version, scope, and kind set the
 // emission edge checks.
@@ -29,7 +29,7 @@ const (
 	ProducerID = "dev.eshu.collector.loki"
 	// Version is the draft producer version. It must match
 	// metadata.version at admission.
-	Version = "0.1.2"
+	Version = "0.2.0"
 	// Scope must match the manifest-declared collector kind at admission.
 	Scope = "loki"
 	// SchemaVersionV1 is the schema version every covered kind carries.
