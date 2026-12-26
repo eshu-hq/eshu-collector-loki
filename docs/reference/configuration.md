@@ -64,6 +64,6 @@ On Grafana Cloud, create a Cloud Access Policy token scoped to `logs:read` for t
 
 ## Grants you'll need before activation
 
-All five fact kinds belong to core, so the host wants a live producer grant per kind before it activates the component or issues claims. A grant is core's permission slip for emitting a core-owned kind. [grant.example.json](../../grant.example.json) lists all five (scope `loki`, version `0.1.2`, schema `1.0.0`). The collector double-checks grant shape at emission and fails closed before provider contact, but issuance stays the host's job.
+All five fact kinds belong to core, so the host wants a live producer grant per kind before it activates the component or issues claims. A grant is core's permission slip for emitting a core-owned kind. [grant.example.json](../../grant.example.json) lists all five (scope `loki`, version `0.2.0`, schema `1.0.0`). The collector double-checks grant shape at emission and fails closed before provider contact, but issuance stays the host's job.
 
 One cohabitation note: installing this collector next to the Tempo collector needs a host that supports grant-aware sharing of the shared observability kinds. On an older host the second install fails closed with a fact-kind collision. This repo proves the manifest side only. Host support lives in Eshu core.
