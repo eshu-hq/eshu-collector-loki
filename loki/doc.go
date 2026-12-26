@@ -21,5 +21,7 @@
 // Contract payloads merge through the pinned
 // github.com/eshu-hq/eshu-sdk/factschema module; HTTP transport and failure
 // classification come from the pinned
-// github.com/eshu-hq/eshu-sdk/collector/transport package.
+// github.com/eshu-hq/eshu-sdk/collector/transport package; SHA-256
+// fingerprinting comes from the pinned
+// github.com/eshu-hq/eshu-sdk/collector/redact package.
 package loki

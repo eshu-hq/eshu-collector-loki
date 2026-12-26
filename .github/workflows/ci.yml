@@ -32,7 +32,7 @@
 #   lane ran scripts/run-conformance.sh (build, vet, race tests); that
 #   script now runs in the caller job `conformance` under the retired
 #   test-lane gate, so a script-only PR still executes it.
-# - The lint lane installs golangci-lint v2.12.2 with go install instead
+# - The lint lane installs golangci-lint v2.13.0 with go install instead
 #   of golangci/golangci-lint-action (same version, no action-side
 #   cache), and the 500-line cap scans with find instead of git ls-files.
 #   The `git diff --check` step was vacuous (a fresh checkout has no
@@ -60,7 +60,7 @@
 #   eshu-hq/.github v2                   4d01ab90baf5dd77c21cc1ee6bdf701332613449
 # Go tools (passed as reusable inputs; hash-verified by the toolchain on
 # install):
-#   golangci-lint v2.12.2 (config in .golangci.yml)
+#   golangci-lint v2.13.0 (config in .golangci.yml)
 #   govulncheck v1.9.0, run with -scan package (Go 1.26 SSA-safe)
 #   gosec v2.30.0, blocking on PRs and scheduled runs when SARIF finding
 #   count is nonzero (8 consecutive clean weekly runs 2026-11-02..2026-12-21,
@@ -189,7 +189,7 @@ jobs:
       # Pin every tool the retired lanes pinned. Reusable defaults float
       # across tags; this move must neither downgrade nor silently upgrade
       # a scanner. (gosec stays at v2.30.0, newer than the reusable default.)
-      golangci-lint-version: v2.12.2
+      golangci-lint-version: v2.13.0
       govulncheck-version: v1.9.0
       gosec-version: v2.30.0
       actionlint-version: 1.7.12

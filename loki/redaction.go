@@ -4,23 +4,18 @@
 package loki
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu-sdk/collector/redact"
 )
 
 func fingerprint(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(trimmed))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return redact.Fingerprint(value)
 }
 
 func fingerprintJoined(values ...string) string {
-	return fingerprint(strings.Join(values, "\x00"))
+	return redact.FingerprintJoined(values...)
 }
 
 func sortedKeys(values map[string]string) []string {
