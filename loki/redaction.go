@@ -15,7 +15,7 @@ func fingerprint(value string) string {
 }
 
 func fingerprintJoined(values ...string) string {
-	return redact.FingerprintJoined(values...)
+	return fingerprint(strings.Join(values, "\x00"))
 }
 
 func sortedKeys(values map[string]string) []string {

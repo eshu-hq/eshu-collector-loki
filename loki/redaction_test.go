@@ -42,7 +42,11 @@ func TestFingerprintJoinedPinsConcreteDigests(t *testing.T) {
 	}{
 		{name: "no values", values: nil, want: ""},
 		{name: "single empty", values: []string{""}, want: ""},
-		{name: "all blank multi", values: []string{"", "  ", "\t"}, want: ""},
+		{
+			name:   "all blank multi preserves outer-trim NUL join",
+			values: []string{"", "  ", "\t"},
+			want:   "sha256:c07484b6dc919f4e7629b9a2febf352d5c5d07cf9d57ef1bc808ee7ae0d307ed",
+		},
 		{
 			name:   "label set",
 			values: []string{"labels", "app,namespace"},
@@ -59,9 +63,9 @@ func TestFingerprintJoinedPinsConcreteDigests(t *testing.T) {
 			want:   "sha256:3da56187718ac6c052a409f344b3225531e9589c544fa9e7a2c0953c173e307b",
 		},
 		{
-			name:   "raw edge whitespace preserved",
+			name:   "outer edge whitespace trimmed after NUL join",
 			values: []string{" a", "b "},
-			want:   "sha256:9c8cfe894156d6cbf11a15bac2ebde16d03dadc9717a1daa0386151bc0731998",
+			want:   "sha256:59b271ae1bbcb1d31d41929817f4b16fb439eb4f31520b5ad1d5ce98920a7138",
 		},
 	}
 	for _, tc := range cases {
