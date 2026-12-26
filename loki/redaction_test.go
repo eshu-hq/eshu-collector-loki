@@ -5,11 +5,9 @@ package loki
 
 import (
 	"testing"
-
-	"github.com/eshu-hq/eshu-sdk/collector/redact"
 )
 
-func TestFingerprintMatchesSDKRedact(t *testing.T) {
+func TestFingerprintPinsConcreteDigests(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -25,46 +23,52 @@ func TestFingerprintMatchesSDKRedact(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := fingerprint(tc.input)
-			if got != tc.want {
+			if got := fingerprint(tc.input); got != tc.want {
 				t.Errorf("fingerprint(%q) = %q, want %q", tc.input, got, tc.want)
-			}
-			if sdkGot := redact.Fingerprint(tc.input); got != sdkGot {
-				t.Errorf("fingerprint(%q) = %q, sdk redact.Fingerprint = %q", tc.input, got, sdkGot)
 			}
 		})
 	}
 }
 
-func TestFingerprintJoinedMatchesSDKRedact(t *testing.T) {
+func TestFingerprintJoinedPinsConcreteDigests(t *testing.T) {
 	t.Parallel()
 
+	// Frozen pre-change SHA-256 digests over NUL-joined inputs so any change in
+	// blank handling, whitespace preservation, or separator framing fails here.
 	cases := []struct {
 		name   string
 		values []string
-		empty  bool
+		want   string
 	}{
-		{name: "no values", values: nil, empty: true},
-		{name: "single empty", values: []string{""}, empty: true},
-		{name: "all blank multi", values: []string{"", "  ", "\t"}, empty: true},
-		{name: "label set", values: []string{"labels", "app,namespace"}},
-		{name: "label set empty keys", values: []string{"labels", ""}},
-		{name: "series pair", values: []string{"app", "checkout", "namespace", "payments"}},
-		{name: "raw edge whitespace preserved", values: []string{" a", "b "}},
+		{name: "no values", values: nil, want: ""},
+		{name: "single empty", values: []string{""}, want: ""},
+		{name: "all blank multi", values: []string{"", "  ", "\t"}, want: ""},
+		{
+			name:   "label set",
+			values: []string{"labels", "app,namespace"},
+			want:   "sha256:75a1794ad21c322f1bc0d8322ed982a66d2c17102a25c34a00904bf1169f7ed6",
+		},
+		{
+			name:   "label set empty keys",
+			values: []string{"labels", ""},
+			want:   "sha256:e6e91a01d0b67f4135c7be3becc8834cba32f96c8b2f9e9b2a25c757f0da139b",
+		},
+		{
+			name:   "series pair",
+			values: []string{"app", "checkout", "namespace", "payments"},
+			want:   "sha256:3da56187718ac6c052a409f344b3225531e9589c544fa9e7a2c0953c173e307b",
+		},
+		{
+			name:   "raw edge whitespace preserved",
+			values: []string{" a", "b "},
+			want:   "sha256:9c8cfe894156d6cbf11a15bac2ebde16d03dadc9717a1daa0386151bc0731998",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := fingerprintJoined(tc.values...)
-			sdkGot := redact.FingerprintJoined(tc.values...)
-			if got != sdkGot {
-				t.Errorf("fingerprintJoined(%q) = %q, want redact.FingerprintJoined = %q", tc.values, got, sdkGot)
-			}
-			if tc.empty && got != "" {
-				t.Errorf("fingerprintJoined(%q) = %q, want empty", tc.values, got)
-			}
-			if !tc.empty && got == "" {
-				t.Errorf("fingerprintJoined(%q) = empty, want non-empty digest", tc.values)
+			if got := fingerprintJoined(tc.values...); got != tc.want {
+				t.Errorf("fingerprintJoined(%q) = %q, want %q", tc.values, got, tc.want)
 			}
 		})
 	}
