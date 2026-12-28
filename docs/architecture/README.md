@@ -30,7 +30,7 @@ This table mirrors `manifest.yaml` and its `emittedFacts` list. The manifest sta
 
 Warnings cover permission gaps, a missing ruler, throttling, truncation, and partial reads. You'll get facts plus warnings rather than silence, because "we saw most of it" beats a shrug.
 
-Facts carry bounded structural metadata, never raw log lines. Allowlisted low-cardinality stream labels, sanitized LogQL rule expressions (with non-allowlisted matchers and secrets/PII redacted), structural rule/alert labels and annotations, optional volume summaries, and active alerts enter facts; raw log bodies, denied or high-cardinality labels (`pod`, `instance`, `trace_id`, `user_id`, etc.), tenant IDs, tenant headers, credentials, and provider response bodies never do. Where a payload needs to prove hidden identity, it carries a fingerprint or a presence flag instead.
+Facts carry bounded structural metadata, never raw log lines. Allowlisted low-cardinality stream labels (`cluster`, `namespace`, `app`, `service`, `service_name`, `container`, `job`, or operator-configured `allowed_labels`), sanitized LogQL rule expressions (with non-allowlisted matchers and secrets/PII redacted), structural rule/alert labels and annotations, optional volume summaries, and active alerts enter facts; raw log bodies, denied or high-cardinality labels (`pod`, `instance`, `trace_id`, `user_id`, etc.), tenant IDs, tenant headers, credentials, and provider response bodies never do. Where a payload needs to prove hidden identity, it carries a fingerprint or a presence flag instead.
 
 ## Declared versus observed, briefly
 

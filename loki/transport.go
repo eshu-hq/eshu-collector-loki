@@ -93,7 +93,7 @@ func isAllowedMetadataEndpoint(endpoint string) bool {
 }
 
 // lokiOperationForEndpoint maps a Loki API endpoint to its bounded failure
-// operation token (#8258). Only metadata endpoints are admitted; raw log query
+// operation token. Only metadata endpoints are admitted; raw log query
 // endpoints return "" and fail closed.
 func lokiOperationForEndpoint(endpoint string) string {
 	switch endpoint {

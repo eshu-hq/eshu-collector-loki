@@ -52,6 +52,8 @@ Full credential and target details live in [docs/reference/configuration.md](doc
 | understand what a claim turns into | [docs/architecture/README.md](docs/architecture/README.md) |
 | fill in an activation file | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | run, ship, or debug the thing | [docs/guides/operations.md](docs/guides/operations.md) |
+| browse diagrams and auth flow | [docs/diagrams/README.md](docs/diagrams/README.md) |
+| browse decisions (ADRs) | [docs/decisions/README.md](docs/decisions/README.md) |
 | browse central Eshu platform docs | [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) |
 
 The files the docs keep pointing at: [config.example.yaml](config.example.yaml), [grant.example.json](grant.example.json), [request.example.json](request.example.json), [manifest.yaml](manifest.yaml), and the [Dockerfile](Dockerfile).

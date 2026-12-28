@@ -375,7 +375,7 @@ func (t *volumeTotals) add(bytes int64, hasBytes bool, streams int64, hasStreams
 	}
 }
 
-func (t volumeTotals) applyTo(sig *LogSignal) {
+func (t *volumeTotals) applyTo(sig *LogSignal) {
 	if t.hasBytes {
 		v := t.bytes
 		sig.VolumeBytes = &v
