@@ -24,7 +24,7 @@ Seed writes `DIR/collector` as a byte copy with mode 0755 and `DIR/manifest.yaml
 
 The `--image-ref` flag, or the `COLLECTOR_IMAGE_REF` environment variable when the flag is absent, stamps the deployed digest into the seeded manifest. An image can't embed its own digest, so this is how the manifest learns it. The value must look like `repository@sha256:<64 hex digits>`. Anything else exits non-zero and writes nothing. Skip it entirely and the placeholder from `manifest.yaml` (an all-zero digest) goes out unchanged. After seeding, the host runs the seeded binary directly. It doesn't pull the image again per claim.
 
-Manifest identity, for your runbook: `dev.eshu.collector.loki`, version `0.1.2`, collector kind `loki`, platform `linux/amd64`, compatible core `>=0.0.5 <0.2.0`.
+Manifest identity, for your runbook: `dev.eshu.collector.loki`, version `0.2.0`, collector kind `loki`, platform `linux/amd64`, compatible core `>=0.0.5 <0.2.0`.
 
 ## The claim deadline, and why size matters
 
