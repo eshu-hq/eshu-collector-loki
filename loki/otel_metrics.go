@@ -38,9 +38,11 @@ const (
 )
 
 const (
-	attrProvider    = "provider"
-	attrStatusClass = "status_class"
-	attrFactKind    = "fact_kind"
+	attrProvider       = "provider"
+	attrStatusClass    = "status_class"
+	attrFactKind       = "fact_kind"
+	labelUnknown       = "unknown"
+	statusClassSuccess = "success"
 )
 
 type otelMetrics struct {
@@ -139,19 +141,37 @@ func NewOTelMetrics(meter metric.Meter) (MetricsRecorder, error) {
 }
 
 func boundedProvider(provider string) string {
-	trimmed := strings.TrimSpace(provider)
-	if trimmed == "" {
+	switch strings.TrimSpace(provider) {
+	case ProviderLoki:
 		return ProviderLoki
+	default:
+		return labelUnknown
 	}
-	return trimmed
 }
 
 func boundedStatusClass(statusClass string) string {
-	trimmed := strings.TrimSpace(statusClass)
-	if trimmed == "" {
-		return "unknown"
+	switch strings.TrimSpace(statusClass) {
+	case statusClassSuccess:
+		return statusClassSuccess
+	case FailureRetryable:
+		return FailureRetryable
+	case FailureRateLimited:
+		return FailureRateLimited
+	case FailureAuthDenied:
+		return FailureAuthDenied
+	case FailureTerminal:
+		return FailureTerminal
+	default:
+		return labelUnknown
 	}
-	return trimmed
+}
+
+func boundedFactKind(kind string) (string, bool) {
+	trimmed := strings.TrimSpace(kind)
+	if _, ok := emittedKinds[trimmed]; ok {
+		return trimmed, true
+	}
+	return "", false
 }
 
 func (m *otelMetrics) RecordFetch(provider string, statusClass string, latency time.Duration) {
@@ -181,13 +201,16 @@ func (m *otelMetrics) RecordFactsEmitted(provider string, counts map[string]int6
 	}
 	prov := boundedProvider(provider)
 	for kind, count := range counts {
-		kind = strings.TrimSpace(kind)
-		if kind == "" || count <= 0 {
+		if count <= 0 {
+			continue
+		}
+		allowedKind, ok := boundedFactKind(kind)
+		if !ok {
 			continue
 		}
 		m.factsEmitted.Add(context.Background(), count, metric.WithAttributes(
 			attribute.String(attrProvider, prov),
-			attribute.String(attrFactKind, kind),
+			attribute.String(attrFactKind, allowedKind),
 		))
 	}
 }

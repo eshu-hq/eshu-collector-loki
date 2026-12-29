@@ -108,6 +108,127 @@ func TestNewOTelMetricsRecordsValidatedDeltas(t *testing.T) {
 	}
 }
 
+func TestNewOTelMetricsEnforcesClosedLabelAllowlists(t *testing.T) {
+	t.Parallel()
+
+	const (
+		hostileProvider = "HOSTILE-PROVIDER-CANARY-801"
+		hostileStatus   = "HOSTILE-STATUS-CANARY-802"
+		hostileFactKind = "HOSTILE-FACT-KIND-CANARY-803"
+	)
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+
+	recorder, err := NewOTelMetrics(mp.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewOTelMetrics() error = %v", err)
+	}
+
+	// Hostile labels must be coerced to "unknown" (provider/status_class) or
+	// skipped (fact_kind), never emitted into metric labels.
+	recorder.RecordFetch(hostileProvider, hostileStatus, 10*time.Millisecond)
+	recorder.RecordRateLimited(hostileProvider, 1)
+	recorder.RecordRedactions(hostileProvider, 1)
+	recorder.RecordRetries(hostileProvider, 1)
+	recorder.RecordStale(hostileProvider, 1)
+	recorder.RecordHighCardinalityRejected(hostileProvider, 1)
+	recorder.RecordFactsEmitted(hostileProvider, map[string]int64{
+		hostileFactKind:    9,
+		KindSourceInstance: 1,
+	})
+
+	// All closed-set status_class and fact_kind values remain admitted.
+	for _, sc := range []string{"success", FailureRetryable, FailureRateLimited, FailureAuthDenied, FailureTerminal} {
+		recorder.RecordFetch(ProviderLoki, sc, 5*time.Millisecond)
+	}
+	recorder.RecordFactsEmitted(ProviderLoki, map[string]int64{
+		KindSourceInstance:    1,
+		KindObservedLogSignal: 1,
+		KindObservedRule:      1,
+		KindActiveAlert:       1,
+		KindCoverageWarning:   1,
+	})
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("ManualReader.Collect() error = %v", err)
+	}
+	tel, err := sdkotel.ConvertResourceMetrics(rm)
+	if err != nil {
+		t.Fatalf("ConvertResourceMetrics() error = %v", err)
+	}
+	if tel == nil {
+		t.Fatal("ConvertResourceMetrics() = nil, want telemetry deltas")
+	}
+	if err := tel.Validate(); err != nil {
+		t.Fatalf("Telemetry.Validate() error = %v", err)
+	}
+
+	allowedProviders := map[string]bool{ProviderLoki: true, "unknown": true}
+	allowedStatuses := map[string]bool{
+		"success":          true,
+		FailureRetryable:   true,
+		FailureRateLimited: true,
+		FailureAuthDenied:  true,
+		FailureTerminal:    true,
+		"unknown":          true,
+	}
+	seenUnknownFetch := false
+	seenFactsByKind := map[string]float64{}
+
+	for _, c := range tel.Counters {
+		for k, v := range c.Labels {
+			for _, canary := range []string{hostileProvider, hostileStatus, hostileFactKind} {
+				if strings.Contains(k, canary) || strings.Contains(v, canary) {
+					t.Fatalf("counter %q leaked hostile canary %q in label %s=%q", c.Name, canary, k, v)
+				}
+			}
+		}
+		if p := c.Labels[attrProvider]; !allowedProviders[p] {
+			t.Errorf("counter %q provider = %q, not in closed allowlist", c.Name, p)
+		}
+		if c.Name == MetricFetchTotal {
+			sc := c.Labels[attrStatusClass]
+			if !allowedStatuses[sc] {
+				t.Errorf("counter %q status_class = %q, not in closed allowlist", c.Name, sc)
+			}
+			if c.Labels[attrProvider] == "unknown" && sc == "unknown" {
+				seenUnknownFetch = true
+			}
+		}
+		if c.Name == MetricFactsEmittedTotal {
+			fk := c.Labels[attrFactKind]
+			if _, ok := emittedKinds[fk]; !ok {
+				t.Errorf("counter %q fact_kind = %q, not in manifest emittedKinds", c.Name, fk)
+			}
+			seenFactsByKind[fk] += c.Value
+		}
+	}
+	for _, h := range tel.Histograms {
+		for k, v := range h.Labels {
+			for _, canary := range []string{hostileProvider, hostileStatus, hostileFactKind} {
+				if strings.Contains(k, canary) || strings.Contains(v, canary) {
+					t.Fatalf("histogram %q leaked hostile canary %q in label %s=%q", h.Name, canary, k, v)
+				}
+			}
+		}
+		if p := h.Labels[attrProvider]; !allowedProviders[p] {
+			t.Errorf("histogram %q provider = %q, not in closed allowlist", h.Name, p)
+		}
+		if sc := h.Labels[attrStatusClass]; !allowedStatuses[sc] {
+			t.Errorf("histogram %q status_class = %q, not in closed allowlist", h.Name, sc)
+		}
+	}
+	if !seenUnknownFetch {
+		t.Fatalf("missing provider=unknown status_class=unknown series in %+v", tel.Counters)
+	}
+	if seenFactsByKind[KindSourceInstance] != 2 || len(seenFactsByKind) != len(emittedKinds) {
+		t.Fatalf("facts_emitted_total by kind = %+v, want all 5 emittedKinds with hostile kind skipped", seenFactsByKind)
+	}
+}
+
 func TestClaimedSourceEmitsObserveAndFetchSpans(t *testing.T) {
 	t.Parallel()
 

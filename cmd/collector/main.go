@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,12 +17,14 @@ import (
 	"syscall"
 	"time"
 
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/health"
 	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
@@ -36,6 +39,7 @@ type deps struct {
 	now                    func() time.Time
 	httpClient             loki.HTTPDoer
 	executable             func() (string, error)
+	newMetrics             func(metric.Meter) (loki.MetricsRecorder, error)
 	disableGlobalProviders bool
 	spanProcessor          sdktrace.SpanProcessor
 }
@@ -101,17 +105,35 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		attribute.String(telemetrycontract.MetricDimensionSourceSystem, collector.SourceSystem),
 	))
 
+	buildMetrics := d.newMetrics
+	if buildMetrics == nil {
+		buildMetrics = loki.NewOTelMetrics
+	}
+	metrics, err := buildMetrics(rt.Meter(""))
+	if err != nil {
+		rt.Logger.WarnContext(claimCtx, "initialize otel metrics recorder failed",
+			telemetrycontract.EventAttr("collector.metrics_init_failed"),
+			slog.String(telemetrycontract.LogKeyCollectorKind, collector.CollectorKind),
+			slog.String("error", err.Error()),
+		)
+		metrics = loki.DiscardMetrics()
+	}
+
 	handler := collector.Handler{
-		Getenv: d.getenv,
-		Now:    d.now,
-		Meter:  rt.Meter(""),
-		Tracer: tracer,
+		Getenv:  d.getenv,
+		Now:     d.now,
+		Metrics: metrics,
+		Tracer:  tracer,
 	}
 	if d.httpClient != nil {
 		handler.HTTPClient = d.httpClient
 	}
 	result, summary := handler.Handle(claimCtx, request)
-	monitor.SetResource(collector.DefaultResourceUse())
+	maxResultBytes := summary.MaxResultBytes
+	if maxResultBytes <= 0 {
+		maxResultBytes = collector.DefaultMaxResultBytes
+	}
+	monitor.SetResource(collector.ResourceUse{MaxResultBytes: maxResultBytes})
 	if summary.FailureClass != "" {
 		monitor.ObserveFailure(summary.FailureClass)
 	} else {
@@ -128,6 +150,19 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		result.Telemetry = telemetry
 	}
 
+	encoded, err := finalizeResultBytes(claimCtx, rt.Logger, &result, maxResultBytes)
+	if err != nil {
+		rt.Logger.ErrorContext(claimCtx, "encode collector result failed",
+			telemetrycontract.EventAttr("collector.result_write_failed"),
+			slog.String("error", err.Error()),
+		)
+		claimSpan.SetStatus(codes.Error, "result_encode_failed")
+		claimSpan.End()
+		_ = rt.Shutdown(context.Background())
+		return 1
+	}
+	summary.ResultBytes = len(encoded)
+
 	claimSpan.SetAttributes(
 		attribute.String("state", string(summary.State)),
 		attribute.Int("fact_count", summary.FactCount),
@@ -143,7 +178,7 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 	claimSpan.End()
 	_ = rt.Shutdown(context.Background())
 
-	if err := json.NewEncoder(stdout).Encode(result); err != nil {
+	if _, err := stdout.Write(encoded); err != nil {
 		cause := errors.Unwrap(err)
 		if cause == nil {
 			cause = err
@@ -155,6 +190,41 @@ func serve(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, d dep
 		return 1
 	}
 	return 0
+}
+
+func encodeResult(result sdk.Result) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(result); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// finalizeResultBytes encodes the final Result after Result.Telemetry is
+// attached and enforces the effective max_result_bytes budget. If telemetry
+// pushes the encoded payload over max_result_bytes, telemetry is dropped with
+// a bounded WARN log so facts survive within budget.
+func finalizeResultBytes(ctx context.Context, logger *slog.Logger, result *sdk.Result, maxResultBytes int) ([]byte, error) {
+	encoded, err := encodeResult(*result)
+	if err != nil {
+		return nil, err
+	}
+	if len(encoded) > maxResultBytes && result.Telemetry != nil {
+		overBytes := len(encoded)
+		result.Telemetry = nil
+		encoded, err = encodeResult(*result)
+		if err != nil {
+			return nil, err
+		}
+		logger.WarnContext(ctx, "dropped result telemetry to stay within max_result_bytes",
+			telemetrycontract.EventAttr("collector.telemetry_dropped_over_budget"),
+			slog.String(telemetrycontract.LogKeyCollectorKind, collector.CollectorKind),
+			slog.Int("result_bytes_with_telemetry", overBytes),
+			slog.Int("result_bytes", len(encoded)),
+			slog.Int("max_result_bytes", maxResultBytes),
+		)
+	}
+	return encoded, nil
 }
 
 func nowUTC(clock func() time.Time) time.Time {

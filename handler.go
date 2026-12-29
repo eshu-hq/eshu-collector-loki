@@ -4,6 +4,7 @@
 package collector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-collector-loki/grant"
@@ -32,11 +32,8 @@ type Handler struct {
 	// ClientFactory builds the evidence client per target; nil selects the
 	// HTTP client above. Tests inject a stub factory.
 	ClientFactory loki.ClientFactory
-	// Metrics records Loki collector telemetry signals; nil uses Meter when
-	// set, or discards metrics otherwise.
+	// Metrics records Loki collector telemetry signals; nil discards metrics.
 	Metrics loki.MetricsRecorder
-	// Meter builds an OpenTelemetry MetricsRecorder when Metrics is nil.
-	Meter metric.Meter
 	// Tracer emits bounded loki.observe and loki.fetch spans; nil disables
 	// tracing.
 	Tracer trace.Tracer
@@ -55,6 +52,7 @@ type Summary struct {
 	FactsByKind      map[string]int  `json:"facts_by_kind,omitempty"`
 	WarningCount     int             `json:"warning_count,omitempty"`
 	ResultBytes      int             `json:"result_bytes,omitempty"`
+	MaxResultBytes   int             `json:"max_result_bytes,omitempty"`
 	FreshnessHint    string          `json:"freshness_hint,omitempty"`
 	DurationMS       int64           `json:"duration_ms"`
 }
@@ -71,19 +69,6 @@ func (h Handler) now() time.Time {
 		return h.Now()
 	}
 	return time.Now()
-}
-
-func (h Handler) metricsRecorder() loki.MetricsRecorder {
-	if h.Metrics != nil {
-		return h.Metrics
-	}
-	if h.Meter != nil {
-		recorder, err := loki.NewOTelMetrics(h.Meter)
-		if err == nil {
-			return recorder
-		}
-	}
-	return loki.DiscardMetrics()
 }
 
 const (
@@ -125,8 +110,12 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
+	maxResultBytes := DefaultMaxResultBytes
 	finish := func(result sdk.Result, summary Summary) (sdk.Result, Summary) {
 		summary.State = result.State
+		if summary.MaxResultBytes == 0 {
+			summary.MaxResultBytes = maxResultBytes
+		}
 		summary.DurationMS = h.now().UTC().Sub(startedAt).Milliseconds()
 		return result, summary
 	}
@@ -151,6 +140,7 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 	if len(config.Targets) == 0 {
 		return fail(FailureClassConfigInvalid, true, 0)
 	}
+	maxResultBytes = config.MaxResultBytes
 	factory := h.ClientFactory
 	if factory == nil {
 		doer := h.HTTPClient
@@ -163,7 +153,7 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		Targets:             config.Targets,
 		ClientFactory:       factory,
 		Now:                 h.now,
-		Metrics:             h.metricsRecorder(),
+		Metrics:             h.Metrics,
 		Tracer:              h.Tracer,
 	})
 	if err != nil {
@@ -175,19 +165,20 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		return h.collectFailure(ctx, claim, startedAt, err, finish)
 	}
 
-	encoded, err := json.Marshal(result)
-	if err != nil {
+	var encoded bytes.Buffer
+	if err := json.NewEncoder(&encoded).Encode(result); err != nil {
 		return fail(FailureClassFactInvalid, true, 0)
 	}
-	if len(encoded) > config.MaxResultBytes {
+	if encoded.Len() > config.MaxResultBytes {
 		return fail(FailureClassResultTooLarge, true, 0)
 	}
 	summary := Summary{
-		FactCount:     len(result.Facts),
-		FactsByKind:   countByKind(result.Facts),
-		WarningCount:  warningCount(result.Statuses),
-		ResultBytes:   len(encoded),
-		FreshnessHint: result.Generation.FreshnessHint,
+		FactCount:      len(result.Facts),
+		FactsByKind:    countByKind(result.Facts),
+		WarningCount:   warningCount(result.Statuses),
+		ResultBytes:    encoded.Len(),
+		MaxResultBytes: config.MaxResultBytes,
+		FreshnessHint:  result.Generation.FreshnessHint,
 	}
 	return finish(result, summary)
 }

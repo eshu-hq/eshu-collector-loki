@@ -198,9 +198,9 @@ func TestHandlerRedactionCanaryStripsCredentialsAndDisallowedLabels(t *testing.T
 	}
 }
 
-// TestHandlerWiresMeterMetricsAndTracer proves Handler passes either explicit
-// Metrics or a bootstrapped Meter plus Tracer down into loki.ClaimedSource.
-func TestHandlerWiresMeterMetricsAndTracer(t *testing.T) {
+// TestHandlerWiresMetricsAndTracer proves Handler passes configured Metrics
+// and Tracer down into loki.ClaimedSource.
+func TestHandlerWiresMetricsAndTracer(t *testing.T) {
 	t.Parallel()
 
 	reader := sdkmetric.NewManualReader()
@@ -211,8 +211,13 @@ func TestHandlerWiresMeterMetricsAndTracer(t *testing.T) {
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
 	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
+	metrics, err := loki.NewOTelMetrics(mp.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewOTelMetrics() error = %v", err)
+	}
+
 	handler := testHandler(nil)
-	handler.Meter = mp.Meter("test")
+	handler.Metrics = metrics
 	handler.Tracer = tp.Tracer("test")
 
 	result, _ := handler.Handle(context.Background(), testRequest(testConfig(testBaseURL, nil)))
@@ -235,14 +240,5 @@ func TestHandlerWiresMeterMetricsAndTracer(t *testing.T) {
 	}
 	if !seen[observability.SpanLokiObserve] || !seen[observability.SpanLokiFetch] {
 		t.Fatalf("spans = %v, want loki.observe and loki.fetch", seen)
-	}
-
-	explicitMetrics, err := loki.NewOTelMetrics(mp.Meter("explicit"))
-	if err != nil {
-		t.Fatalf("NewOTelMetrics() error = %v", err)
-	}
-	handler.Metrics = explicitMetrics
-	if handler.metricsRecorder() != explicitMetrics {
-		t.Fatal("Handler.metricsRecorder() did not prefer explicit Handler.Metrics")
 	}
 }

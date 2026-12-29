@@ -62,10 +62,16 @@ func DecodeRequest(r io.Reader) (Request, error) {
 		return Request{}, fmt.Errorf("decode SDK request: input exceeds %d bytes", maxRequestBytes)
 	}
 	if err := stdio.RequireProtocol(request.ProtocolVersion, sdk.ProtocolVersionV1Alpha1); err != nil {
-		return Request{}, err
+		return Request{}, fmt.Errorf("decode SDK request: %w", redactedError{
+			msg: "unsupported protocol_version",
+			err: err,
+		})
 	}
 	if err := request.TraceContext.Validate(); err != nil {
-		return Request{}, errors.New("decode SDK request: invalid trace_context")
+		return Request{}, fmt.Errorf("decode SDK request: %w", redactedError{
+			msg: "invalid trace_context",
+			err: err,
+		})
 	}
 	return request, nil
 }

@@ -85,6 +85,10 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |
 | `go.opentelemetry.io/otel` | `v1.48.0` |
+| `go.opentelemetry.io/otel/metric` | `v1.48.0` |
+| `go.opentelemetry.io/otel/sdk` | `v1.48.0` |
+| `go.opentelemetry.io/otel/sdk/metric` | `v1.48.0` |
+| `go.opentelemetry.io/otel/trace` | `v1.48.0` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
 Go version in `go.mod`: `1.26.12`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.

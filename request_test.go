@@ -126,3 +126,33 @@ func TestDecodeRequestTraceContextRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("error echoes trace_context input: %v", err)
 	}
 }
+
+// TestDecodeRequestRedactsHostileProtocolVersion proves an unsupported
+// protocol_version fails closed with a constant redacted message while keeping
+// the underlying RequireProtocol cause on the error chain.
+func TestDecodeRequestRedactsHostileProtocolVersion(t *testing.T) {
+	t.Parallel()
+
+	const canary = "HOSTILE-PROTO-CANARY-777"
+	req := testRequest(testConfig("https://loki.example.invalid", nil))
+	req.ProtocolVersion = canary
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("json.Marshal(request) error = %v", err)
+	}
+
+	_, err = DecodeRequest(strings.NewReader(string(raw)))
+	if err == nil {
+		t.Fatal("DecodeRequest(hostile protocol_version) error = nil, want rejection")
+	}
+	if strings.Contains(err.Error(), canary) {
+		t.Fatalf("error echoes hostile protocol_version: %v", err)
+	}
+	if got, want := err.Error(), "decode SDK request: unsupported protocol_version"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+	var redacted redactedError
+	if !errors.As(err, &redacted) || redacted.Unwrap() == nil {
+		t.Fatalf("error chain = %v, want redactedError preserving underlying RequireProtocol cause", err)
+	}
+}

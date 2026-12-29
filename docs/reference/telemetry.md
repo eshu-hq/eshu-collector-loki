@@ -59,7 +59,7 @@ All operational logs during claim serving write single-line JSON records to `std
 | `service_namespace` | `eshu`. |
 | `component` | `collector`. |
 | `runtime_role` | `collector`. |
-| `event_name` | Closed event identifier (`collector.claim_completed`, `collector.decode_request_failed`, `collector.telemetry_bootstrap_failed`, `collector.telemetry_collect_failed`, `collector.result_write_failed`). |
+| `event_name` | Closed event identifier (`collector.claim_completed`, `collector.decode_request_failed`, `collector.metrics_init_failed`, `collector.telemetry_bootstrap_failed`, `collector.telemetry_collect_failed`, `collector.telemetry_dropped_over_budget`, `collector.result_write_failed`). |
 | `pipeline_phase` | `emission` on claim completion records. |
 | `collector_kind` | `loki`. |
 | `state`, `fact_count`, `warning_count`, `result_bytes`, `duration_ms`, `health`, `resource` | Bounded claim and health monitor summary fields on `collector.claim_completed` (plus optional `failure_class`, `failure_operation`, `http_status`, `freshness_hint`, `facts_by_kind`). |
