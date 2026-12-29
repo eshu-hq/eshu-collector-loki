@@ -51,6 +51,7 @@ Full credential and target details live in [docs/reference/configuration.md](doc
 | --- | --- |
 | understand what a claim turns into | [docs/architecture/README.md](docs/architecture/README.md) |
 | fill in an activation file | [docs/reference/configuration.md](docs/reference/configuration.md) |
+| inspect metrics, spans, and stderr logs | [docs/reference/telemetry.md](docs/reference/telemetry.md) |
 | run, ship, or debug the thing | [docs/guides/operations.md](docs/guides/operations.md) |
 | browse diagrams and auth flow | [docs/diagrams/README.md](docs/diagrams/README.md) |
 | browse decisions (ADRs) | [docs/decisions/README.md](docs/decisions/README.md) |

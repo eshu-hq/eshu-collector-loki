@@ -53,6 +53,6 @@ spec:
       sourceConfidence:
         - reported
   telemetry:
-    # Declared only: the collector emits no metric under this prefix. See the
-    # README section "Operator signals".
-    metricsPrefix: eshu_dp_loki_collector_
+    # Live eshu_dp_loki_* metrics are exported in Result.Telemetry via
+    # eshu-sdk/otel BootstrapCollector. See docs/reference/telemetry.md.
+    metricsPrefix: eshu_dp_loki_

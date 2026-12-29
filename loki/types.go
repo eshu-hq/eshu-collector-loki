@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -261,6 +262,7 @@ type SourceConfig struct {
 	ClientFactory       ClientFactory
 	Now                 func() time.Time
 	Metrics             MetricsRecorder
+	Tracer              trace.Tracer
 }
 
 // TargetConfig describes one Loki API target. Token and TenantID carry

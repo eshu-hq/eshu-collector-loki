@@ -19,12 +19,25 @@ import (
 const maxRequestBytes = 1 << 20
 
 // Request is the bounded JSON document the host passes to the process. It
-// mirrors the host's Request type.
+// mirrors the host's Request type, including optional W3C trace context.
 type Request struct {
-	ProtocolVersion string         `json:"protocol_version"`
-	Claim           sdk.Claim      `json:"claim"`
-	Contract        sdk.Contract   `json:"contract"`
-	Config          map[string]any `json:"config,omitempty"`
+	ProtocolVersion string            `json:"protocol_version"`
+	Claim           sdk.Claim         `json:"claim"`
+	Contract        sdk.Contract      `json:"contract"`
+	Config          map[string]any    `json:"config,omitempty"`
+	TraceContext    *sdk.TraceContext `json:"trace_context,omitempty"`
+}
+
+// SDKRequest converts this process Request into the SDK Request shape
+// consumed by eshu-sdk/otel BootstrapCollector.
+func (r Request) SDKRequest() sdk.Request {
+	return sdk.Request{
+		ProtocolVersion: r.ProtocolVersion,
+		Claim:           r.Claim,
+		Contract:        r.Contract,
+		Config:          r.Config,
+		TraceContext:    r.TraceContext,
+	}
 }
 
 // DecodeRequest reads exactly one Request from r. It rejects unknown fields,
@@ -49,7 +62,16 @@ func DecodeRequest(r io.Reader) (Request, error) {
 		return Request{}, fmt.Errorf("decode SDK request: input exceeds %d bytes", maxRequestBytes)
 	}
 	if err := stdio.RequireProtocol(request.ProtocolVersion, sdk.ProtocolVersionV1Alpha1); err != nil {
-		return Request{}, err
+		return Request{}, fmt.Errorf("decode SDK request: %w", redactedError{
+			msg: "unsupported protocol_version",
+			err: err,
+		})
+	}
+	if err := request.TraceContext.Validate(); err != nil {
+		return Request{}, fmt.Errorf("decode SDK request: %w", redactedError{
+			msg: "invalid trace_context",
+			err: err,
+		})
 	}
 	return request, nil
 }

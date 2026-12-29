@@ -7,12 +7,11 @@ import (
 	"time"
 )
 
-// MetricsRecorder is the host-wired seam for collector telemetry. The
-// in-tree producer records eshu_dp_loki_* signals on core-owned
-// instruments; those instruments stay core-owned after extraction. The
-// extracted producer records the same call sites against this minimal
-// interface so a host can adapt them to its own signals. A nil recorder
-// disables recording. DiscardMetrics returns the no-op recorder.
+// MetricsRecorder is the wired seam for collector telemetry. NewOTelMetrics
+// adapts an OpenTelemetry Meter so eshu_dp_loki_* counters and histograms are
+// recorded onto the collector's MeterProvider and exported in
+// collector.Result.Telemetry. A nil recorder disables recording.
+// DiscardMetrics returns the no-op recorder.
 type MetricsRecorder interface {
 	// RecordFetch records one bounded provider request and its latency.
 	RecordFetch(provider string, statusClass string, latency time.Duration)
@@ -54,7 +53,16 @@ func (s *ClaimedSource) metrics() MetricsRecorder {
 }
 
 func (s *ClaimedSource) recordFetch(target TargetConfig, statusClass string, startedAt time.Time) {
-	s.metrics().RecordFetch(ProviderLoki, statusClass, time.Since(startedAt))
+	var latency time.Duration
+	if s != nil && s.now != nil {
+		latency = s.now().Sub(startedAt)
+	} else {
+		latency = time.Since(startedAt)
+	}
+	if latency < 0 {
+		latency = 0
+	}
+	s.metrics().RecordFetch(ProviderLoki, statusClass, latency)
 }
 
 func (s *ClaimedSource) recordRateLimit(target TargetConfig, failure ProviderFailure) {

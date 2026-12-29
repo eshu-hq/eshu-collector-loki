@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 // TestDecodeRequestRoundTripsTheHostDocument proves a Request the host would
@@ -84,5 +86,73 @@ func TestDecodeRequestKeepsCauseOnTheChain(t *testing.T) {
 	_, err = DecodeRequest(strings.NewReader(`{"protocol_version":`))
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("DecodeRequest() truncated error = %v, want io.ErrUnexpectedEOF on the chain", err)
+	}
+}
+
+// TestDecodeRequestTraceContextRoundTripAndValidation proves valid W3C
+// trace_context fields decode cleanly and malformed trace_context values fail
+// closed without echoing untrusted input.
+func TestDecodeRequestTraceContextRoundTripAndValidation(t *testing.T) {
+	t.Parallel()
+
+	want := testRequest(testConfig("https://loki.example.invalid", nil))
+	want.TraceContext = &sdk.TraceContext{
+		Traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+		Tracestate:  "eshu=1",
+	}
+	raw, err := json.Marshal(want)
+	if err != nil {
+		t.Fatalf("json.Marshal(request) error = %v", err)
+	}
+	got, err := DecodeRequest(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatalf("DecodeRequest() error = %v", err)
+	}
+	if !reflect.DeepEqual(got.TraceContext, want.TraceContext) {
+		t.Fatalf("TraceContext = %+v, want %+v", got.TraceContext, want.TraceContext)
+	}
+	if !reflect.DeepEqual(got.SDKRequest().TraceContext, want.TraceContext) {
+		t.Fatalf("SDKRequest().TraceContext = %+v, want %+v", got.SDKRequest().TraceContext, want.TraceContext)
+	}
+
+	invalid := testRequest(testConfig("https://loki.example.invalid", nil))
+	invalid.TraceContext = &sdk.TraceContext{Traceparent: "HOSTILE-BAD-TRACEPARENT"}
+	badRaw, _ := json.Marshal(invalid)
+	_, err = DecodeRequest(strings.NewReader(string(badRaw)))
+	if err == nil {
+		t.Fatal("DecodeRequest(bad traceparent) error = nil, want rejection")
+	}
+	if strings.Contains(err.Error(), "HOSTILE-BAD-TRACEPARENT") {
+		t.Fatalf("error echoes trace_context input: %v", err)
+	}
+}
+
+// TestDecodeRequestRedactsHostileProtocolVersion proves an unsupported
+// protocol_version fails closed with a constant redacted message while keeping
+// the underlying RequireProtocol cause on the error chain.
+func TestDecodeRequestRedactsHostileProtocolVersion(t *testing.T) {
+	t.Parallel()
+
+	const canary = "HOSTILE-PROTO-CANARY-777"
+	req := testRequest(testConfig("https://loki.example.invalid", nil))
+	req.ProtocolVersion = canary
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("json.Marshal(request) error = %v", err)
+	}
+
+	_, err = DecodeRequest(strings.NewReader(string(raw)))
+	if err == nil {
+		t.Fatal("DecodeRequest(hostile protocol_version) error = nil, want rejection")
+	}
+	if strings.Contains(err.Error(), canary) {
+		t.Fatalf("error echoes hostile protocol_version: %v", err)
+	}
+	if got, want := err.Error(), "decode SDK request: unsupported protocol_version"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+	var redacted redactedError
+	if !errors.As(err, &redacted) || redacted.Unwrap() == nil {
+		t.Fatalf("error chain = %v, want redactedError preserving underlying RequireProtocol cause", err)
 	}
 }

@@ -14,6 +14,12 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/observability"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-collector-loki/loki"
 )
@@ -189,5 +195,50 @@ func TestHandlerRedactionCanaryStripsCredentialsAndDisallowedLabels(t *testing.T
 	}
 	if !strings.Contains(string(resBytes), "checkout-prod") || !strings.Contains(string(resBytes), "payments") {
 		t.Fatalf("allowlisted structural labels missing from handler result: %s", string(resBytes))
+	}
+}
+
+// TestHandlerWiresMetricsAndTracer proves Handler passes configured Metrics
+// and Tracer down into loki.ClaimedSource.
+func TestHandlerWiresMetricsAndTracer(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+
+	exp := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+
+	metrics, err := loki.NewOTelMetrics(mp.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewOTelMetrics() error = %v", err)
+	}
+
+	handler := testHandler(nil)
+	handler.Metrics = metrics
+	handler.Tracer = tp.Tracer("test")
+
+	result, _ := handler.Handle(context.Background(), testRequest(testConfig(testBaseURL, nil)))
+	if result.State != sdk.ResultComplete {
+		t.Fatalf("state = %q, want complete", result.State)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("ManualReader.Collect() error = %v", err)
+	}
+	tel, err := sdkotel.ConvertResourceMetrics(rm)
+	if err != nil || tel == nil || len(tel.Counters) == 0 || len(tel.Histograms) == 0 {
+		t.Fatalf("ConvertResourceMetrics() = (%+v, %v), want counters and histogram", tel, err)
+	}
+
+	seen := map[string]bool{}
+	for _, sp := range exp.GetSpans() {
+		seen[sp.Name] = true
+	}
+	if !seen[observability.SpanLokiObserve] || !seen[observability.SpanLokiFetch] {
+		t.Fatalf("spans = %v, want loki.observe and loki.fetch", seen)
 	}
 }
