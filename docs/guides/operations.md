@@ -39,9 +39,15 @@ Results land in one of four states, and learning to read them saves you a lot of
 - `retryable` means try again later. You'll see `retryable`, `claim_deadline_exceeded`, or `canceled`, with `retry_after_seconds` when the provider offered guidance.
 - `terminal` means stop and fix something. Expect classes like `config_invalid`, `credential_missing`, `invalid_claim`, `result_too_large`, or `fact_invalid`.
 
-The failure class and counts ride along in the result status. No status or log line carries a provider body, a token, a tenant ID, or a credential-bearing URL, ever. The collector also writes one `collector health: {...}` line per claim to stderr, which helps during local runs and tests. In production the host keeps only a byte count of stderr and drops the text, so don't build alerts on it.
+The failure class and counts ride along in the result status. No status, metric, span, or log line carries a provider body, a token, a tenant ID, or a credential-bearing URL, ever.
 
-About metrics, honestly: the manifest declares `telemetry.metricsPrefix: eshu_dp_loki_collector_`, but nothing in this repo emits a metric under that prefix yet. There's no metrics endpoint and no OpenTelemetry export from this binary. The result's failure class is your operator signal today.
+Live telemetry uses `eshu-sdk/otel` (`BootstrapCollector`):
+
+- **Metrics**: `eshu_dp_loki_*` counters and latency histograms (`manifest.yaml` `telemetry.metricsPrefix: eshu_dp_loki_`) are recorded in-process and exported in `Result.Telemetry` on `stdout` for cumulative host-side replay.
+- **Traces**: bounded `collector.claimed_run`, `loki.observe`, and `loki.fetch` spans correlate with `request.trace_context` (or `TRACEPARENT`/`TRACESTATE` env vars) and flush over OTLP with a bounded non-fatal timeout when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- **Logs**: canonical structured JSON records (carrying `trace_id`, `span_id`, claim summary, and health monitor snapshot) are written to `stderr` so `stdout` stays pure JSON `collector.Result`.
+
+Full metric names, span attributes, log schema, and environment variables live in [docs/reference/telemetry.md](../reference/telemetry.md).
 
 ## When something looks wrong
 
@@ -74,8 +80,11 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
+| `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
+| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |
+| `go.opentelemetry.io/otel` | `v1.48.0` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
 
 Go version in `go.mod`: `1.26.12`. One known gap: the pinned `factschema` has no per-kind schema-version helper, so the locked `1.0.0` map lives in `loki/schema.go` until the SDK provides one.

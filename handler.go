@@ -11,6 +11,8 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-collector-loki/grant"
 	"github.com/eshu-hq/eshu-collector-loki/loki"
@@ -30,6 +32,14 @@ type Handler struct {
 	// ClientFactory builds the evidence client per target; nil selects the
 	// HTTP client above. Tests inject a stub factory.
 	ClientFactory loki.ClientFactory
+	// Metrics records Loki collector telemetry signals; nil uses Meter when
+	// set, or discards metrics otherwise.
+	Metrics loki.MetricsRecorder
+	// Meter builds an OpenTelemetry MetricsRecorder when Metrics is nil.
+	Meter metric.Meter
+	// Tracer emits bounded loki.observe and loki.fetch spans; nil disables
+	// tracing.
+	Tracer trace.Tracer
 }
 
 // Summary is the bounded view of one Handle call, written to stderr for a
@@ -61,6 +71,19 @@ func (h Handler) now() time.Time {
 		return h.Now()
 	}
 	return time.Now()
+}
+
+func (h Handler) metricsRecorder() loki.MetricsRecorder {
+	if h.Metrics != nil {
+		return h.Metrics
+	}
+	if h.Meter != nil {
+		recorder, err := loki.NewOTelMetrics(h.Meter)
+		if err == nil {
+			return recorder
+		}
+	}
+	return loki.DiscardMetrics()
 }
 
 const (
@@ -140,6 +163,8 @@ func (h Handler) Handle(ctx context.Context, request Request) (sdk.Result, Summa
 		Targets:             config.Targets,
 		ClientFactory:       factory,
 		Now:                 h.now,
+		Metrics:             h.metricsRecorder(),
+		Tracer:              h.Tracer,
 	})
 	if err != nil {
 		return fail(FailureClassConfigInvalid, true, 0)

@@ -17,6 +17,8 @@ const (
 	// metadata.id, the grant.ProducerID the emission edge checks, and the
 	// producer grants issued for this component.
 	ComponentID = "dev.eshu.collector.loki"
+	// ServiceName is the canonical OpenTelemetry service.name for this collector.
+	ServiceName = "eshu-collector-loki"
 	// CollectorKind is the collector family the host routes claims by. A
 	// producer grant's scope is this collector kind.
 	CollectorKind = loki.CollectorKind
@@ -27,7 +29,7 @@ const (
 	// target.
 	ScopeKind = loki.ScopeKindLogSource
 	// MetricsPrefix is the component-owned metric prefix from the manifest.
-	MetricsPrefix = "eshu_dp_loki_collector_"
+	MetricsPrefix = loki.MetricPrefix
 )
 
 // FactKinds returns the fact kinds this collector manifest-owns, in manifest

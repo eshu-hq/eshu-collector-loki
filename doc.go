@@ -24,8 +24,11 @@
 //
 // Boundary: this package imports only the published SDK modules
 // (github.com/eshu-hq/eshu-sdk/collector,
-// github.com/eshu-hq/eshu-sdk/factschema), the standard library, yaml, and
-// this module's own packages. It never imports go/internal from the core
-// module, another collector implementation, or any Postgres, graph, queue, or
-// lease handle. boundary_test.go enforces that.
+// github.com/eshu-hq/eshu-sdk/factschema,
+// github.com/eshu-hq/eshu-sdk/otel,
+// github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract),
+// go.opentelemetry.io/otel, the standard library, yaml, and this module's
+// own packages. It never imports go/internal from the core module, another
+// collector implementation, or any Postgres, graph, queue, or lease handle.
+// boundary_test.go enforces that.
 package collector

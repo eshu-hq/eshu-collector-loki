@@ -81,9 +81,10 @@ func requestJSON(t *testing.T, baseURL string) []byte {
 
 func testDeps() deps {
 	return deps{
-		getenv:     func(string) string { return "" },
-		now:        time.Now,
-		executable: os.Executable,
+		getenv:                 func(string) string { return "" },
+		now:                    time.Now,
+		executable:             os.Executable,
+		disableGlobalProviders: true,
 	}
 }
 
@@ -130,8 +131,18 @@ func TestRunServesOneRequestAsOneResult(t *testing.T) {
 		if _, err := sdk.NewValidator(collector.Contract()).ValidateResult(result); err != nil {
 			t.Fatalf("unfiltered result fails SDK validation: %v", err)
 		}
-		if !strings.Contains(stderr.String(), "collector health:") {
-			t.Fatalf("stderr = %q, want a health line", stderr.String())
+		if result.Telemetry == nil || len(result.Telemetry.Counters) == 0 || len(result.Telemetry.Histograms) == 0 {
+			t.Fatalf("result.Telemetry = %+v, want live eshu_dp_loki_* counters and histogram", result.Telemetry)
+		}
+		var logRecord map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &logRecord); err != nil {
+			t.Fatalf("stderr is not canonical JSON: %v\n%s", err, stderr.String())
+		}
+		if logRecord["service_name"] != collector.ServiceName || logRecord["event_name"] != "collector.claim_completed" {
+			t.Fatalf("stderr record = %+v, want canonical service_name and event_name", logRecord)
+		}
+		if _, ok := logRecord["health"]; !ok {
+			t.Fatalf("stderr record = %+v, want health snapshot", logRecord)
 		}
 		if strings.Contains(stderr.String(), server.URL) {
 			t.Fatalf("stderr leaks the URL: %s", stderr.String())

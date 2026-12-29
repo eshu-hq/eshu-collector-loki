@@ -28,6 +28,9 @@ func TestManifestMatchesTheCodeContract(t *testing.T) {
 	if manifest.Spec.Runtime.Adapter != "process" || manifest.Spec.ComponentType != "collector" {
 		t.Fatalf("runtime adapter/type = %q/%q, want process/collector", manifest.Spec.Runtime.Adapter, manifest.Spec.ComponentType)
 	}
+	if MetricsPrefix != "eshu_dp_loki_" {
+		t.Fatalf("MetricsPrefix = %q, want %q", MetricsPrefix, "eshu_dp_loki_")
+	}
 	if manifest.Spec.Telemetry.MetricsPrefix != MetricsPrefix {
 		t.Fatalf("metricsPrefix = %q, want %q", manifest.Spec.Telemetry.MetricsPrefix, MetricsPrefix)
 	}
