@@ -19,8 +19,8 @@ const wantUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec5427
 
 // callerJobs are the only jobs the thin caller may define. The org lane
 // names (lint, test, race, shell, image, boundary, govulncheck, gosec,
-// actionlint) live inside the pinned reusable at an exact SHA, so they
-// cannot churn here; ci-complete keeps its top-level name so the ruleset
+// actionlint, docs-check) live inside the pinned reusable at an exact SHA, so
+// they cannot churn here; ci-complete keeps its top-level name so the ruleset
 // context never changes. conformance, scheduled-findings, and gosec-sarif
 // are the repo-specific jobs the reusable cannot express.
 var callerJobs = []string{"changes", "lanes", "conformance", "scheduled-findings", "gosec-sarif", "ci-complete"}
@@ -49,6 +49,7 @@ var effectiveLanes = map[string]string{
 	"run-govulncheck":        gate("github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflows == 'true'"),
 	"run-gosec":              gate("github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true'"),
 	"run-actionlint":         gate("github.event_name != 'pull_request' || needs.changes.outputs.workflows == 'true'"),
+	"run-docs-check":         "true",
 	"boundary-command":       "go test -count=1 -run TestImportBoundaryRejectsCoreAndCrossCollectorImports .",
 	"gosec-fail-on-findings": "true",
 	"image-tag":              "eshu-collector-loki:ci",

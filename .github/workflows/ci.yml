@@ -227,6 +227,7 @@ jobs:
       # 0 findings / 0 false positives; closes #14).
       gosec-fail-on-findings: true
       run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflows == 'true' }}
+      run-docs-check: true
 
   conformance:
     needs: [changes]
