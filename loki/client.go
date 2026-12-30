@@ -6,6 +6,8 @@ package loki
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"sort"
@@ -70,6 +72,11 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	if err != nil {
 		return HTTPClient{}, err
 	}
+	// Credentials and tenant headers travel on requests, so cleartext HTTP is
+	// allowed only to a loopback host (a local test double or a sidecar proxy).
+	if base.Scheme == "http" && !isLoopbackHost(base.Hostname()) {
+		return HTTPClient{}, fmt.Errorf("loki base_url must use https unless the host is loopback")
+	}
 	client := config.Client
 	if client == nil {
 		client = transport.NoRedirectHTTPClient(defaultHTTPTimeout)
@@ -86,6 +93,14 @@ func (c HTTPClient) currentTime() time.Time {
 		return c.now().UTC()
 	}
 	return time.Now().UTC()
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // CollectObservedMetadata fetches Loki metadata (labels, allowlisted label
