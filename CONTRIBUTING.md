@@ -38,7 +38,7 @@ builds the binary from them), `boundary`, `govulncheck`, and `gosec`;
 fixtures and embedded config run `test`; shell scripts run `shell` and
 `conformance`; `Dockerfile` and manifest changes run `image`; dependency
 changes run `govulncheck`; workflow changes run `actionlint` plus the Go
-lanes. The `conformance` job runs `scripts/run-conformance.sh` on Go
+lanes. `docs-check` runs on every PR, including docs-only ones. The `conformance` job runs `scripts/run-conformance.sh` on Go
 sources, shell changes, and the catch-alls (not on fixture-only changes,
 which the `test` lane covers), so a script-only PR still executes the
 script.

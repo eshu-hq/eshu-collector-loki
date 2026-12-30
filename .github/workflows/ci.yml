@@ -1,7 +1,7 @@
 # CI gates for eshu-collector-loki.
 #
 # Thin caller over the shared lane bodies in
-# eshu-hq/.github/.github/workflows/go-collector-ci.yml (v2, pinned below).
+# eshu-hq/.github/.github/workflows/go-collector-ci.yml (v3, pinned below).
 # This file holds the paths-filter `changes` job, the `lanes` call with
 # this repo's run-gate wiring, three jobs the reusable cannot own
 # (`conformance`, `scheduled-findings`, `gosec-sarif`), and the
@@ -9,14 +9,14 @@
 # ci-complete is ever required in a ruleset): changes, lanes, conformance,
 # scheduled-findings, gosec-sarif, ci-complete. The lane set inside `lanes`
 # is lint, test, race, shell, image, boundary, govulncheck, gosec,
-# actionlint (check runs nest as `lanes / <lane>`), identical to the
+# actionlint, docs-check (check runs nest as `lanes / <lane>`), identical to the
 # retired inline lane names, so the required `ci-complete` context never
 # churns.
 #
-# The reusable v2 grew every input this repo waited on: path gates for
+# The reusable v3 carries every input this repo waited on: path gates for
 # govulncheck/gosec/actionlint/boundary, package-mode govulncheck (Go 1.26
 # SSA-safe), a never-blocking gosec whose findings ride an artifact, and
-# actionlint and image hooks. Pinned to the v2 merge commit, never the tag.
+# actionlint and image hooks, plus the docs-check lane. Pinned to the v3 merge commit, never the tag.
 #
 # Accepted deltas of the move (documented, not silent):
 # - gosec is blocking on PRs and scheduled runs (gosec-fail-on-findings: true):
@@ -57,7 +57,7 @@
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
 #   actions/download-artifact v7         37930b1c2abaa49bbe596cd826c3c89aef350131
 #   github/codeql-action/upload-sarif v4.39.1 9b3254085494b55a0f7c4c2b3d2d52cc712ce370
-#   eshu-hq/.github v2                   4d01ab90baf5dd77c21cc1ee6bdf701332613449
+#   eshu-hq/.github v3                   84ec542767d3c917279e78f09f7a8b15092ce055
 # Go tools (passed as reusable inputs; hash-verified by the toolchain on
 # install):
 #   golangci-lint v2.13.0 (config in .golangci.yml)
@@ -181,7 +181,7 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3
     with:
       module: loki
       go-version-file: go.mod
@@ -227,6 +227,7 @@ jobs:
       # 0 findings / 0 false positives; closes #14).
       gosec-fail-on-findings: true
       run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflows == 'true' }}
+      run-docs-check: true
 
   conformance:
     needs: [changes]
