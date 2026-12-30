@@ -5,10 +5,13 @@ package loki
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // TestDefaultHTTPClientDoesNotFollowRedirects proves the default
@@ -75,11 +78,20 @@ func TestDefaultHTTPClientDoesNotFollowRedirects(t *testing.T) {
 				TenantID:      "redirect-test-tenant",
 				ResourceLimit: 50,
 			})
-			if err == nil {
-				t.Fatal("CollectObservedMetadata() error = nil, want redirect surfaced as failure")
+			var httpErr transport.HTTPError
+			if !errors.As(err, &httpErr) {
+				t.Fatalf("CollectObservedMetadata() error = %T (%v), want transport.HTTPError", err, err)
 			}
-			if got := sourceHits.Load(); got == 0 {
-				t.Fatal("source server received no request; test never exercised the redirect")
+			if httpErr.StatusCode != tc.status {
+				t.Fatalf("HTTPError.StatusCode = %d, want %d", httpErr.StatusCode, tc.status)
+			}
+			failure := classifiedProviderFailure(err)
+			if failure.FailureClass() != FailureTerminal || !failure.TerminalFailure() || failure.FailureStatusCode() != tc.status {
+				t.Fatalf("classifiedProviderFailure() = (class=%q, terminal=%v, status=%d), want (%q, true, %d)",
+					failure.FailureClass(), failure.TerminalFailure(), failure.FailureStatusCode(), FailureTerminal, tc.status)
+			}
+			if got := sourceHits.Load(); got != 1 {
+				t.Fatalf("source server hit count = %d, want 1 (redirect must not be retried)", got)
 			}
 			if !sourceSawAuth.Load() || !sourceSawTenant.Load() {
 				t.Fatalf("source saw auth=%v tenant=%v, want both true (credentials must be in play)",
