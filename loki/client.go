@@ -72,7 +72,7 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = transport.DefaultHTTPClient(defaultHTTPTimeout)
+		client = transport.NoRedirectHTTPClient(defaultHTTPTimeout)
 	}
 	now := config.Now
 	if now == nil {

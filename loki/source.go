@@ -288,8 +288,9 @@ func classifiedProviderFailure(err error) ProviderFailure {
 		return transport.NewProviderFailure("loki", transport.FailureClass(class), terminal, err).WithOperation(apiErr.FailureOperation())
 	}
 	return transport.ClassifyProviderFailure("loki", err, transport.StatusPolicy{
-		AuthDeniedClass: transport.FailureAuthDenied,
-		NotFoundClass:   transport.FailureTerminal,
+		AuthDeniedClass:   transport.FailureAuthDenied,
+		NotFoundClass:     transport.FailureTerminal,
+		TerminalRedirects: true,
 	}, transport.FailureRetryable)
 }
 
