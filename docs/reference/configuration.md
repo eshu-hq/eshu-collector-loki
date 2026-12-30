@@ -13,7 +13,7 @@ Each entry under `targets` describes one Loki API the collector may read. A clai
 | `targets` | Required. Name at least one target, and at least one needs to stay enabled. |
 | `targets[].scope_id` | Required. The claim's scope picks the target, so spell it exactly as the host will send it. |
 | `targets[].instance_id` | Required. Recorded as the fact source instance. |
-| `targets[].base_url` | Required. The Loki API origin. Plain `http` works for the in-cluster gateway in the example. |
+| `targets[].base_url` | Required. The Loki API origin. Requires `https://` for all non-loopback hosts (remote and in-cluster gateways); `http://` is permitted only for loopback hosts (`localhost`, `127.0.0.0/8`, `::1`, e.g., local development or a loopback sidecar proxy). |
 | `targets[].path_prefix` | Optional path prefix, for gateways that mount Loki below the root. Commented out in the example. |
 | `targets[].token_env` | Optional. The name of the environment variable holding the bearer token, sent as `Authorization: Bearer <value>`. The value itself never belongs in this file. No basic-auth option exists; see the credentials section below. |
 | `targets[].tenant_id` | Optional literal tenant ID, sent as the `X-Scope-OrgID` header. |

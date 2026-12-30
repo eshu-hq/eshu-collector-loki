@@ -22,7 +22,7 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.0` |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |

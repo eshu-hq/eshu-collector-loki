@@ -49,6 +49,10 @@ Live telemetry uses `eshu-sdk/otel` (`BootstrapCollector`):
 
 Full metric names, span attributes, log schema, and environment variables live in [docs/reference/telemetry.md](../reference/telemetry.md).
 
+## Transport security (HTTPS rollout)
+
+`targets[].base_url` requires `https://` for all non-loopback hosts. Cleartext `http://` is permitted only for loopback hosts (`localhost`, `127.0.0.0/8`, `::1`), such as local development or a loopback TLS-terminating sidecar proxy. Before upgrading an existing deployment whose activation points at a non-loopback `http://` gateway, switch `base_url` to `https://` (or route through `http://127.0.0.1` / `http://localhost` via a sidecar proxy) so client construction does not fail closed.
+
 ## When something looks wrong
 
 Start with the boring checks, because they usually win. A `terminal` result with `config_invalid` points at the activation file, so diff it against [config.example.yaml](../../config.example.yaml) and watch for stray keys. `credential_missing` means a named env var didn't resolve in the collector's environment. Check the variable name in config first, then the workload's env.
@@ -80,7 +84,7 @@ Exact pins from `go.mod`, no `replace` directives. Trust the file over this page
 
 | Module | Pin |
 | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.0` |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `v0.5.0` |

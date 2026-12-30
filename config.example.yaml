@@ -30,7 +30,7 @@ config:
   targets:
     - scope_id: loki:tenant:example
       instance_id: example
-      base_url: http://monitoring-loki-gateway.monitoring.svc.cluster.local
+      base_url: https://monitoring-loki-gateway.monitoring.svc.cluster.local
       # path_prefix: /loki
       # token_env: LOKI_TOKEN
       # tenant_id: example-tenant
