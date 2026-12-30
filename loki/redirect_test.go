@@ -47,15 +47,20 @@ func TestDefaultHTTPClientDoesNotFollowRedirects(t *testing.T) {
 			}))
 			defer target.Close()
 
+			const (
+				testToken  = "test-token"
+				testTenant = "test-tenant"
+			)
+
 			var sourceHits atomic.Int32
 			var sourceSawAuth atomic.Bool
 			var sourceSawTenant atomic.Bool
 			source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				sourceHits.Add(1)
-				if r.Header.Get("Authorization") == "Bearer redirect-test-token" {
+				if r.Header.Get("Authorization") == "Bearer "+testToken {
 					sourceSawAuth.Store(true)
 				}
-				if r.Header.Get("X-Scope-OrgID") == "redirect-test-tenant" {
+				if r.Header.Get("X-Scope-OrgID") == testTenant {
 					sourceSawTenant.Store(true)
 				}
 				w.Header().Set("Location", target.URL+r.URL.RequestURI())
@@ -74,8 +79,8 @@ func TestDefaultHTTPClientDoesNotFollowRedirects(t *testing.T) {
 				ScopeID:       "loki:tenant:prod",
 				InstanceID:    "loki-prod",
 				BaseURL:       source.URL,
-				Token:         "redirect-test-token",
-				TenantID:      "redirect-test-tenant",
+				Token:         testToken,
+				TenantID:      testTenant,
 				ResourceLimit: 50,
 			})
 			var httpErr transport.HTTPError
