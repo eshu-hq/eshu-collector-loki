@@ -11,11 +11,11 @@ import (
 	"testing"
 )
 
-// wantUses is the single source of truth for the pinned reusable: the v2
+// wantUses is the single source of truth for the pinned reusable: the v3
 // merge commit of eshu-hq/.github, resolved from the tag and read out of
 // band. Tests that reason about reusable behavior derive from this pin, so
 // a pin move fails them until the new body is re-verified.
-const wantUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449"
+const wantUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
 
 // callerJobs are the only jobs the thin caller may define. The org lane
 // names (lint, test, race, shell, image, boundary, govulncheck, gosec,
@@ -77,7 +77,7 @@ func lanesJob(t *testing.T) workflowFile {
 
 // TestCIWorkflowKeepsCallerJobs keeps the org lane contract across the
 // reusable move: the caller holds exactly its jobs, lanes calls the pinned
-// v2 reusable, changes runs on every event, and ci-complete aggregates the
+// v3 reusable, changes runs on every event, and ci-complete aggregates the
 // classifier, the lanes, and the repo-specific conformance job.
 func TestCIWorkflowKeepsCallerJobs(t *testing.T) {
 	t.Parallel()
@@ -96,7 +96,7 @@ func TestCIWorkflowKeepsCallerJobs(t *testing.T) {
 		}
 	}
 	if got := workflow.Jobs["lanes"].Uses; got != wantUses {
-		t.Errorf("lanes uses %q, want the pinned v2 reusable %q", got, wantUses)
+		t.Errorf("lanes uses %q, want the pinned v3 reusable %q", got, wantUses)
 	}
 	// Every lane needs changes; skipping it on any event skips every lane
 	// and the run goes vacantly green.
