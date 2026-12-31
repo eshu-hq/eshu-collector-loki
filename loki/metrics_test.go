@@ -27,9 +27,10 @@ type spyRecorder struct {
 	highCardDrop int
 }
 
-func (s *spyRecorder) RecordFetch(string, string, time.Duration) { s.fetches++ }
-func (s *spyRecorder) RecordRateLimited(string, int)             { s.rateLimited++ }
-func (s *spyRecorder) RecordFactsEmitted(_ string, counts map[string]int64) {
+func (s *spyRecorder) RecordFetch(context.Context, string, string, time.Duration) { s.fetches++ }
+func (s *spyRecorder) RecordRateLimited(context.Context, string, int)             { s.rateLimited++ }
+
+func (s *spyRecorder) RecordFactsEmitted(_ context.Context, _ string, counts map[string]int64) {
 	if s.emitted == nil {
 		s.emitted = map[string]int64{}
 	}
@@ -37,10 +38,10 @@ func (s *spyRecorder) RecordFactsEmitted(_ string, counts map[string]int64) {
 		s.emitted[kind] += n
 	}
 }
-func (s *spyRecorder) RecordRedactions(string, int)              { s.redactions++ }
-func (s *spyRecorder) RecordRetries(string, int)                 { s.retries++ }
-func (s *spyRecorder) RecordStale(string, int)                   { s.stale++ }
-func (s *spyRecorder) RecordHighCardinalityRejected(string, int) { s.highCardDrop++ }
+func (s *spyRecorder) RecordRedactions(context.Context, string, int)              { s.redactions++ }
+func (s *spyRecorder) RecordRetries(context.Context, string, int)                 { s.retries++ }
+func (s *spyRecorder) RecordStale(context.Context, string, int)                   { s.stale++ }
+func (s *spyRecorder) RecordHighCardinalityRejected(context.Context, string, int) { s.highCardDrop++ }
 
 // TestDiscardMetricsAcceptsEverySignal proves the no-op recorder honors the
 // whole MetricsRecorder contract without panicking, so a host that wires no
@@ -48,17 +49,18 @@ func (s *spyRecorder) RecordHighCardinalityRejected(string, int) { s.highCardDro
 func TestDiscardMetricsAcceptsEverySignal(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
 	recorder := DiscardMetrics()
 	if recorder == nil {
 		t.Fatal("DiscardMetrics() = nil, want a usable recorder")
 	}
-	recorder.RecordFetch(ProviderLoki, "2xx", time.Millisecond)
-	recorder.RecordRateLimited(ProviderLoki, 1)
-	recorder.RecordFactsEmitted(ProviderLoki, map[string]int64{KindSourceInstance: 1})
-	recorder.RecordRedactions(ProviderLoki, 1)
-	recorder.RecordRetries(ProviderLoki, 1)
-	recorder.RecordStale(ProviderLoki, 1)
-	recorder.RecordHighCardinalityRejected(ProviderLoki, 1)
+	recorder.RecordFetch(ctx, ProviderLoki, "2xx", time.Millisecond)
+	recorder.RecordRateLimited(ctx, ProviderLoki, 1)
+	recorder.RecordFactsEmitted(ctx, ProviderLoki, map[string]int64{KindSourceInstance: 1})
+	recorder.RecordRedactions(ctx, ProviderLoki, 1)
+	recorder.RecordRetries(ctx, ProviderLoki, 1)
+	recorder.RecordStale(ctx, ProviderLoki, 1)
+	recorder.RecordHighCardinalityRejected(ctx, ProviderLoki, 1)
 }
 
 // TestMetricsFallsBackToDiscard proves a source without a wired recorder
@@ -88,22 +90,23 @@ func TestClaimedSourceRecordsSignalsOnSpy(t *testing.T) {
 	source.recorder = spy
 	target := TargetConfig{ScopeID: "loki:tenant:prod"}
 
-	source.recordFetch(target, "2xx", time.Now().Add(-time.Millisecond))
+	ctx := context.Background()
+	source.recordFetch(ctx, target, "2xx", time.Now().Add(-time.Millisecond))
 	rateLimited := transport.NewProviderFailure("loki", transport.FailureRateLimited, false, errors.New("slow down"))
-	source.recordRateLimit(target, rateLimited)
+	source.recordRateLimit(ctx, target, rateLimited)
 	other := transport.NewProviderFailure("loki", transport.FailureRetryable, false, errors.New("boom"))
-	source.recordRateLimit(target, other)
-	source.recordRateLimits(target, 0)
-	source.recordFacts(target, []emittedFact{{Kind: KindSourceInstance}, {Kind: KindSourceInstance}})
-	source.recordFacts(target, nil)
-	source.recordRedactions(target, 2)
-	source.recordRedactions(target, 0)
-	source.recordRetries(target, 1)
-	source.recordRetries(target, -1)
-	source.recordStale(target, 1)
-	source.recordStale(target, 0)
-	source.recordHighCardinality(target, 1)
-	source.recordHighCardinality(target, 0)
+	source.recordRateLimit(ctx, target, other)
+	source.recordRateLimits(ctx, target, 0)
+	source.recordFacts(ctx, target, []emittedFact{{Kind: KindSourceInstance}, {Kind: KindSourceInstance}})
+	source.recordFacts(ctx, target, nil)
+	source.recordRedactions(ctx, target, 2)
+	source.recordRedactions(ctx, target, 0)
+	source.recordRetries(ctx, target, 1)
+	source.recordRetries(ctx, target, -1)
+	source.recordStale(ctx, target, 1)
+	source.recordStale(ctx, target, 0)
+	source.recordHighCardinality(ctx, target, 1)
+	source.recordHighCardinality(ctx, target, 0)
 
 	if spy.fetches != 1 {
 		t.Errorf("fetches = %d, want 1", spy.fetches)

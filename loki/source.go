@@ -183,9 +183,9 @@ func (s *ClaimedSource) Collect(
 		observeSpan.SetAttributes(attribute.String("failure_class", failure.FailureClass()))
 		observeSpan.SetStatus(codes.Error, failure.FailureClass())
 
-		s.recordFetch(target.config, failure.FailureClass(), startedAt)
-		s.recordRateLimit(target.config, failure)
-		s.recordRetries(target.config, result.Stats.Retries)
+		s.recordFetch(observeCtx, target.config, failure.FailureClass(), startedAt)
+		s.recordRateLimit(observeCtx, target.config, failure)
+		s.recordRetries(observeCtx, target.config, result.Stats.Retries)
 		return collector.Result{}, failure
 	}
 	fetchSpan.SetAttributes(
@@ -221,13 +221,13 @@ func (s *ClaimedSource) Collect(
 		observeSpan.SetStatus(codes.Error, "fact_invalid")
 		return collector.Result{}, fmt.Errorf("loki freshness hint: %w", err)
 	}
-	s.recordFacts(target.config, facts)
-	s.recordRedactions(target.config, result.Stats.Redactions)
-	s.recordRateLimits(target.config, result.Stats.RateLimits)
-	s.recordRetries(target.config, result.Stats.Retries)
-	s.recordStale(target.config, result.Stats.Stale)
-	s.recordHighCardinality(target.config, result.Stats.HighCardinalityRejected)
-	s.recordFetch(target.config, "success", startedAt)
+	s.recordFacts(observeCtx, target.config, facts)
+	s.recordRedactions(observeCtx, target.config, result.Stats.Redactions)
+	s.recordRateLimits(observeCtx, target.config, result.Stats.RateLimits)
+	s.recordRetries(observeCtx, target.config, result.Stats.Retries)
+	s.recordStale(observeCtx, target.config, result.Stats.Stale)
+	s.recordHighCardinality(observeCtx, target.config, result.Stats.HighCardinalityRejected)
+	s.recordFetch(observeCtx, target.config, "success", startedAt)
 	wireResult := s.result(claim, observedAt, freshnessHint, result.Stats, len(result.Warnings), facts)
 	observeSpan.SetAttributes(
 		attribute.String("state", string(wireResult.State)),
