@@ -29,6 +29,7 @@ type spyRecorder struct {
 
 func (s *spyRecorder) RecordFetch(context.Context, string, string, time.Duration) { s.fetches++ }
 func (s *spyRecorder) RecordRateLimited(context.Context, string, int)             { s.rateLimited++ }
+
 func (s *spyRecorder) RecordFactsEmitted(_ context.Context, _ string, counts map[string]int64) {
 	if s.emitted == nil {
 		s.emitted = map[string]int64{}
