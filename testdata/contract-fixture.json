@@ -1,0 +1,333 @@
+{
+  "claim": {
+    "attempt": 1,
+    "collector_kind": "loki",
+    "component_id": "dev.eshu.collector.loki",
+    "config_handle": "component-config:loki",
+    "deadline": "2099-01-01T00:00:00Z",
+    "fencing_token": "7",
+    "generation_id": "canonical-generation-30bfd364f1e06f48",
+    "instance_id": "loki-primary",
+    "scope": {
+      "id": "loki:tenant:synthetic-1",
+      "kind": "log_source"
+    },
+    "source_run_id": "run-1",
+    "source_system": "loki",
+    "work_item_id": "work-1"
+  },
+  "facts": [
+    {
+      "kind": "observability.active_alert",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "active_at": "2026-10-20T11:55:00Z",
+        "alert_uid": "sha256:77174ed8de0426dacb227f73dab0dd3f69f1acfd183ad24fb221a370453b9213",
+        "annotations": {
+          "summary": "High error rate in checkout"
+        },
+        "collector_instance_id": "loki-primary",
+        "fingerprint": "sha256:77174ed8de0426dacb227f73dab0dd3f69f1acfd183ad24fb221a370453b9213",
+        "freshness_state": "current",
+        "generation_id": "generation-1",
+        "group_name": "checkout.rules",
+        "labels": {
+          "alertname": "HighLogErrors",
+          "service": "checkout",
+          "severity": "page"
+        },
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "observed",
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "redaction_state": "none",
+        "redaction_version": "observability-live-loki-v1",
+        "resource_class": "active_alert",
+        "rule_name": "HighLogErrors",
+        "rule_uid": "prod/checkout.rules:HighLogErrors",
+        "scope_id": "loki:tenant:synthetic-1",
+        "severity": "page",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki",
+        "state": "firing",
+        "value": "1.5"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.active_alert:generation-1:103548a4dc57720b062f80ddc5d01e0f34211615b78886a9986a58caf169c8ae",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "sha256:77174ed8de0426dacb227f73dab0dd3f69f1acfd183ad24fb221a370453b9213",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.active_alert:generation-1:103548a4dc57720b062f80ddc5d01e0f34211615b78886a9986a58caf169c8ae"
+    },
+    {
+      "kind": "observability.coverage_warning",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "collector_instance_id": "loki-primary",
+        "freshness_state": "unknown",
+        "generation_id": "generation-1",
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "rejected",
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "provider_object_uid": "label:trace_id",
+        "redaction_state": "none",
+        "redaction_version": "observability-live-loki-v1",
+        "resource_class": "log_signal",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki",
+        "warning_kind": "high_cardinality_rejected"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.coverage_warning:generation-1:dcb9411d9a2c4c58e3a7bb7f5fe5ae4e621b923742c48c03f560bc9dedd91af7",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "label:trace_id",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.coverage_warning:generation-1:dcb9411d9a2c4c58e3a7bb7f5fe5ae4e621b923742c48c03f560bc9dedd91af7"
+    },
+    {
+      "kind": "observability.observed_log_signal",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "collector_instance_id": "loki-primary",
+        "declared_match_state": "not_compared",
+        "discovered_label_values": [
+          {
+            "name": "app",
+            "values": [
+              "billing",
+              "checkout"
+            ]
+          }
+        ],
+        "freshness_state": "current",
+        "generation_id": "generation-1",
+        "label_keys": [
+          "app",
+          "namespace",
+          "trace_id"
+        ],
+        "label_value_counts": {
+          "app": 2
+        },
+        "last_seen_at": "2026-10-20T12:00:00Z",
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "observed",
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "provider_object_uid": "sha256:845f38cad2f15c07ca515953782909474913e697edff51e72e961118bf910f24",
+        "redaction_state": "none",
+        "redaction_version": "observability-live-loki-v1",
+        "resource_class": "log_signal",
+        "scope_id": "loki:tenant:synthetic-1",
+        "signal_kind": "label_set",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.observed_log_signal:generation-1:8c77f4df989c4e7dbac9b7ad4ce431d9052cdb161f26197fc9088a64686ddea1",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "sha256:845f38cad2f15c07ca515953782909474913e697edff51e72e961118bf910f24",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.observed_log_signal:generation-1:8c77f4df989c4e7dbac9b7ad4ce431d9052cdb161f26197fc9088a64686ddea1"
+    },
+    {
+      "kind": "observability.observed_log_signal",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "collector_instance_id": "loki-primary",
+        "declared_match_state": "not_compared",
+        "freshness_state": "current",
+        "generation_id": "generation-1",
+        "label_keys": [
+          "app",
+          "namespace"
+        ],
+        "last_seen_at": "2026-10-20T12:00:00Z",
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "observed",
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "provider_object_uid": "sha256:3da56187718ac6c052a409f344b3225531e9589c544fa9e7a2c0953c173e307b",
+        "redaction_state": "applied",
+        "redaction_version": "observability-live-loki-v1",
+        "resource_class": "log_signal",
+        "scope_id": "loki:tenant:synthetic-1",
+        "series_fingerprint": "sha256:3da56187718ac6c052a409f344b3225531e9589c544fa9e7a2c0953c173e307b",
+        "signal_kind": "series",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki",
+        "stream_labels": {
+          "app": "checkout",
+          "namespace": "payments"
+        }
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.observed_log_signal:generation-1:f568de63721a3451ae01a8b83e7ec2be1f38c30cfc307218bb2d4247797bcc2b",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "sha256:3da56187718ac6c052a409f344b3225531e9589c544fa9e7a2c0953c173e307b",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.observed_log_signal:generation-1:f568de63721a3451ae01a8b83e7ec2be1f38c30cfc307218bb2d4247797bcc2b"
+    },
+    {
+      "kind": "observability.observed_rule",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "active_alert_count": 1,
+        "annotation_keys": [
+          "summary"
+        ],
+        "annotations": {
+          "summary": "High error rate in checkout"
+        },
+        "collector_instance_id": "loki-primary",
+        "declared_match_state": "not_compared",
+        "expression": "sum(rate({app=\"checkout\"}[5m])) > 0",
+        "for": "5m",
+        "freshness_state": "current",
+        "generation_id": "generation-1",
+        "group_name": "checkout.rules",
+        "label_keys": [
+          "service",
+          "severity"
+        ],
+        "labels": {
+          "service": "checkout",
+          "severity": "page"
+        },
+        "namespace": "prod",
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "observed",
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "provider_object_uid": "prod/checkout.rules:HighLogErrors",
+        "redaction_state": "none",
+        "redaction_version": "observability-live-loki-v1",
+        "referenced_labels": [
+          {
+            "name": "app",
+            "values": [
+              "checkout"
+            ]
+          }
+        ],
+        "resource_class": "rule",
+        "rule_group": "checkout.rules",
+        "rule_name": "HighLogErrors",
+        "rule_type": "alerting",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki",
+        "state": "firing",
+        "title": "HighLogErrors"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.observed_rule:generation-1:6d7c0d016e5e44fca9461084533f576a658b0b9aa6a50cea4742d1a25c247f78",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "prod/checkout.rules:HighLogErrors",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.observed_rule:generation-1:6d7c0d016e5e44fca9461084533f576a658b0b9aa6a50cea4742d1a25c247f78"
+    },
+    {
+      "kind": "observability.source_instance",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "active_alert_count": 1,
+        "collector_instance_id": "loki-primary",
+        "freshness_state": "current",
+        "generation_id": "generation-1",
+        "high_cardinality_rejected": 1,
+        "observed_at": "2026-10-20T12:00:00Z",
+        "outcome": "observed",
+        "pages_fetched": 5,
+        "partial": false,
+        "provenance": {
+          "provider": "loki",
+          "scope_id": "loki:tenant:synthetic-1",
+          "source_instance_id": "synthetic-1"
+        },
+        "provider": "loki",
+        "redaction_state": "none",
+        "redaction_version": "observability-live-loki-v1",
+        "resource_count": 2,
+        "rule_count": 1,
+        "sanitized_url": "https://loki.example.test",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_class": "observed",
+        "source_instance_id": "synthetic-1",
+        "source_kind": "loki",
+        "truncated": false,
+        "warning_count": 1
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "observability.source_instance:generation-1:ad3fb82ac3dd0c366e1055ec10544f71a44e0c9ad5e89eae793a61644a0f9feb",
+        "generation_id": "canonical-generation-30bfd364f1e06f48",
+        "record_id": "synthetic-1",
+        "scope_id": "loki:tenant:synthetic-1",
+        "source_system": "loki",
+        "uri": "https://loki.example.test"
+      },
+      "stable_key": "observability.source_instance:generation-1:ad3fb82ac3dd0c366e1055ec10544f71a44e0c9ad5e89eae793a61644a0f9feb"
+    }
+  ],
+  "generation": {
+    "freshness_hint": "sha256:3fd49fbb3c66c9f8a1d799a647a687023a62079d339b565c672ae8d76d3e4f3b",
+    "id": "canonical-generation-30bfd364f1e06f48",
+    "observed_at": "2000-01-01T00:00:00Z"
+  },
+  "protocol_version": "collector-sdk/v1alpha1",
+  "state": "complete"
+}

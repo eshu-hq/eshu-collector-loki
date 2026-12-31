@@ -101,7 +101,7 @@ If a fact kind ever changes, the manifest and [docs/architecture/README.md](docs
 
 ## Developing
 
-One line version: run `make ci` before you push, and let [docs/guides/operations.md](docs/guides/operations.md) fill in the rest.
+Run `make ci` before you push, and run `go test -v -count=1 -run TestProducerFixtureConformance ./...` to verify the committed producer fixture and digest pin against live loopback collection. See [docs/guides/operations.md](docs/guides/operations.md) for the full local build and release workflow.
 
 ## Contributing, security, license
 
