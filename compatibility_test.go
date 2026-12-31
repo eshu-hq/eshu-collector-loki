@@ -15,11 +15,11 @@ import (
 )
 
 // supportedCoreRange is the manifest compatibleCore this collector pins for
-// compatibility with eshu-sdk/collector v0.6.0.
+// compatibility with eshu-sdk/collector v0.6.1.
 const supportedCoreRange = ">=0.0.5 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned eshu-sdk/collector
-// v0.6.0 protocol, real manifest.yaml, and end-to-end HTTP collection across
+// v0.6.1 protocol, real manifest.yaml, and end-to-end HTTP collection across
 // all five emitted fact kinds pass conformance together with fixturepack
 // payload schemas.
 func TestCompatibilityMatrixSupportedPair(t *testing.T) {

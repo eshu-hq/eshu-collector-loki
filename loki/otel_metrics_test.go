@@ -31,15 +31,16 @@ func TestNewOTelMetricsNilReturnsDiscard(t *testing.T) {
 	if recorder == nil {
 		t.Fatal("NewOTelMetrics(nil) = nil, want DiscardMetrics")
 	}
-	recorder.RecordFetch(ProviderLoki, "success", time.Millisecond)
+	recorder.RecordFetch(context.Background(), ProviderLoki, "success", time.Millisecond)
 }
 
 func TestNewOTelMetricsRecordsValidatedDeltas(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	t.Cleanup(func() { _ = mp.Shutdown(ctx) })
 
 	recorder, err := NewOTelMetrics(mp.Meter("test"))
 	if err != nil {
@@ -47,25 +48,25 @@ func TestNewOTelMetricsRecordsValidatedDeltas(t *testing.T) {
 	}
 
 	// Exercise defaults and guards (blank provider/status, negative latency, non-positive counts).
-	recorder.RecordFetch("", "", -5*time.Millisecond)
-	recorder.RecordFetch(ProviderLoki, "success", 250*time.Millisecond)
-	recorder.RecordRateLimited(ProviderLoki, 0)
-	recorder.RecordRateLimited(ProviderLoki, 2)
-	recorder.RecordFactsEmitted(ProviderLoki, nil)
-	recorder.RecordFactsEmitted(ProviderLoki, map[string]int64{
+	recorder.RecordFetch(ctx, "", "", -5*time.Millisecond)
+	recorder.RecordFetch(ctx, ProviderLoki, "success", 250*time.Millisecond)
+	recorder.RecordRateLimited(ctx, ProviderLoki, 0)
+	recorder.RecordRateLimited(ctx, ProviderLoki, 2)
+	recorder.RecordFactsEmitted(ctx, ProviderLoki, nil)
+	recorder.RecordFactsEmitted(ctx, ProviderLoki, map[string]int64{
 		"":                    5,
 		KindSourceInstance:    0,
 		KindObservedLogSignal: 3,
 		KindObservedRule:      2,
 	})
-	recorder.RecordRedactions(ProviderLoki, 0)
-	recorder.RecordRedactions(ProviderLoki, 4)
-	recorder.RecordRetries(ProviderLoki, -1)
-	recorder.RecordRetries(ProviderLoki, 1)
-	recorder.RecordStale(ProviderLoki, 0)
-	recorder.RecordStale(ProviderLoki, 2)
-	recorder.RecordHighCardinalityRejected(ProviderLoki, 0)
-	recorder.RecordHighCardinalityRejected(ProviderLoki, 3)
+	recorder.RecordRedactions(ctx, ProviderLoki, 0)
+	recorder.RecordRedactions(ctx, ProviderLoki, 4)
+	recorder.RecordRetries(ctx, ProviderLoki, -1)
+	recorder.RecordRetries(ctx, ProviderLoki, 1)
+	recorder.RecordStale(ctx, ProviderLoki, 0)
+	recorder.RecordStale(ctx, ProviderLoki, 2)
+	recorder.RecordHighCardinalityRejected(ctx, ProviderLoki, 0)
+	recorder.RecordHighCardinalityRejected(ctx, ProviderLoki, 3)
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
@@ -126,24 +127,25 @@ func TestNewOTelMetricsEnforcesClosedLabelAllowlists(t *testing.T) {
 		t.Fatalf("NewOTelMetrics() error = %v", err)
 	}
 
+	ctx := context.Background()
 	// Hostile labels must be coerced to "unknown" (provider/status_class) or
 	// skipped (fact_kind), never emitted into metric labels.
-	recorder.RecordFetch(hostileProvider, hostileStatus, 10*time.Millisecond)
-	recorder.RecordRateLimited(hostileProvider, 1)
-	recorder.RecordRedactions(hostileProvider, 1)
-	recorder.RecordRetries(hostileProvider, 1)
-	recorder.RecordStale(hostileProvider, 1)
-	recorder.RecordHighCardinalityRejected(hostileProvider, 1)
-	recorder.RecordFactsEmitted(hostileProvider, map[string]int64{
+	recorder.RecordFetch(ctx, hostileProvider, hostileStatus, 10*time.Millisecond)
+	recorder.RecordRateLimited(ctx, hostileProvider, 1)
+	recorder.RecordRedactions(ctx, hostileProvider, 1)
+	recorder.RecordRetries(ctx, hostileProvider, 1)
+	recorder.RecordStale(ctx, hostileProvider, 1)
+	recorder.RecordHighCardinalityRejected(ctx, hostileProvider, 1)
+	recorder.RecordFactsEmitted(ctx, hostileProvider, map[string]int64{
 		hostileFactKind:    9,
 		KindSourceInstance: 1,
 	})
 
 	// All closed-set status_class and fact_kind values remain admitted.
 	for _, sc := range []string{"success", FailureRetryable, FailureRateLimited, FailureAuthDenied, FailureTerminal} {
-		recorder.RecordFetch(ProviderLoki, sc, 5*time.Millisecond)
+		recorder.RecordFetch(ctx, ProviderLoki, sc, 5*time.Millisecond)
 	}
-	recorder.RecordFactsEmitted(ProviderLoki, map[string]int64{
+	recorder.RecordFactsEmitted(ctx, ProviderLoki, map[string]int64{
 		KindSourceInstance:    1,
 		KindObservedLogSignal: 1,
 		KindObservedRule:      1,

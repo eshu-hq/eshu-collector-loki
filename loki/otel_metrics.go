@@ -174,7 +174,7 @@ func boundedFactKind(kind string) (string, bool) {
 	return "", false
 }
 
-func (m *otelMetrics) RecordFetch(provider string, statusClass string, latency time.Duration) {
+func (m *otelMetrics) RecordFetch(ctx context.Context, provider string, statusClass string, latency time.Duration) {
 	if latency < 0 {
 		latency = 0
 	}
@@ -182,20 +182,20 @@ func (m *otelMetrics) RecordFetch(provider string, statusClass string, latency t
 		attribute.String(attrProvider, boundedProvider(provider)),
 		attribute.String(attrStatusClass, boundedStatusClass(statusClass)),
 	)
-	m.fetchTotal.Add(context.Background(), 1, attrs)
-	m.fetchDuration.Record(context.Background(), latency.Seconds(), attrs)
+	m.fetchTotal.Add(ctx, 1, attrs)
+	m.fetchDuration.Record(ctx, latency.Seconds(), attrs)
 }
 
-func (m *otelMetrics) RecordRateLimited(provider string, count int) {
+func (m *otelMetrics) RecordRateLimited(ctx context.Context, provider string, count int) {
 	if count <= 0 {
 		return
 	}
-	m.rateLimited.Add(context.Background(), int64(count), metric.WithAttributes(
+	m.rateLimited.Add(ctx, int64(count), metric.WithAttributes(
 		attribute.String(attrProvider, boundedProvider(provider)),
 	))
 }
 
-func (m *otelMetrics) RecordFactsEmitted(provider string, counts map[string]int64) {
+func (m *otelMetrics) RecordFactsEmitted(ctx context.Context, provider string, counts map[string]int64) {
 	if len(counts) == 0 {
 		return
 	}
@@ -208,45 +208,45 @@ func (m *otelMetrics) RecordFactsEmitted(provider string, counts map[string]int6
 		if !ok {
 			continue
 		}
-		m.factsEmitted.Add(context.Background(), count, metric.WithAttributes(
+		m.factsEmitted.Add(ctx, count, metric.WithAttributes(
 			attribute.String(attrProvider, prov),
 			attribute.String(attrFactKind, allowedKind),
 		))
 	}
 }
 
-func (m *otelMetrics) RecordRedactions(provider string, count int) {
+func (m *otelMetrics) RecordRedactions(ctx context.Context, provider string, count int) {
 	if count <= 0 {
 		return
 	}
-	m.redactions.Add(context.Background(), int64(count), metric.WithAttributes(
+	m.redactions.Add(ctx, int64(count), metric.WithAttributes(
 		attribute.String(attrProvider, boundedProvider(provider)),
 	))
 }
 
-func (m *otelMetrics) RecordRetries(provider string, count int) {
+func (m *otelMetrics) RecordRetries(ctx context.Context, provider string, count int) {
 	if count <= 0 {
 		return
 	}
-	m.retries.Add(context.Background(), int64(count), metric.WithAttributes(
+	m.retries.Add(ctx, int64(count), metric.WithAttributes(
 		attribute.String(attrProvider, boundedProvider(provider)),
 	))
 }
 
-func (m *otelMetrics) RecordStale(provider string, count int) {
+func (m *otelMetrics) RecordStale(ctx context.Context, provider string, count int) {
 	if count <= 0 {
 		return
 	}
-	m.stale.Add(context.Background(), int64(count), metric.WithAttributes(
+	m.stale.Add(ctx, int64(count), metric.WithAttributes(
 		attribute.String(attrProvider, boundedProvider(provider)),
 	))
 }
 
-func (m *otelMetrics) RecordHighCardinalityRejected(provider string, count int) {
+func (m *otelMetrics) RecordHighCardinalityRejected(ctx context.Context, provider string, count int) {
 	if count <= 0 {
 		return
 	}
-	m.highCardRejected.Add(context.Background(), int64(count), metric.WithAttributes(
+	m.highCardRejected.Add(ctx, int64(count), metric.WithAttributes(
 		attribute.String(attrProvider, boundedProvider(provider)),
 	))
 }
