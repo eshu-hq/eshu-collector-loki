@@ -10,20 +10,13 @@ import (
 	"time"
 )
 
-// Extraction census mirror (#8860, producer path): the contracts the
-// extracted collector preserves — admission at schema 1.0.0, stable keys,
-// generation binding, label-value hash flow-through, and credential
-// redaction — proved against the extracted constructors, including hostile
-// inputs.
+// Producer emission contract tests: admission at schema 1.0.0, stable keys,
+// generation binding, label-value hash flow-through, and credential redaction,
+// verified against the envelope constructors including hostile inputs.
 //
-// Ported from go/internal/collector/observability/loki/
-// source_parity_8860_test.go in eshu-hq/eshu. Three in-tree assertions
-// have no emission-half counterpart and are intentionally not ported:
-// FactID (assigned by the core host at admission), FencingToken numerics
-// (enforced by the host from claim.fencing_token), and the workflow
-// WorkItem shape (replaced by the collector-sdk Claim). Provider identity
-// is asserted through SourceRef.SourceSystem instead of CollectorKind,
-// which the collector-sdk Fact wire shape carries on the claim.
+// FactID assignment, numeric FencingToken enforcement, and claim scheduling
+// remain host-owned. Provider identity is asserted through
+// SourceRef.SourceSystem, while collector kind travels on the SDK claim.
 
 func extractionPrepContext() EnvelopeContext {
 	return EnvelopeContext{
@@ -216,7 +209,7 @@ func TestExtractionPrepLabelValueHashesFlowThrough(t *testing.T) {
 func TestExtractionPrepRedactionSentinel(t *testing.T) {
 	t.Parallel()
 
-	const sentinel = "PREP-SENTINEL-8860"
+	const sentinel = "SYNTHETIC-CREDENTIAL-SENTINEL"
 	ctx := extractionPrepContext()
 
 	// Raw LogQL never reaches the payload: only the redaction flag does.

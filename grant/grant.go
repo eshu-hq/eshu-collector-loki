@@ -25,9 +25,9 @@ const (
 	MaxLifetime = 2160 * time.Hour
 )
 
-// coveredKinds lists the core-owned fact kinds this producer may emit
-// after cutover. Declared Loki evidence stays core/GitOps-owned and is
-// NOT covered: the extracted collector must never emit declared kinds.
+// coveredKinds lists the core-owned fact kinds this producer may emit.
+// Declared Loki evidence stays core/GitOps-owned and is NOT covered:
+// this collector must never emit declared kinds.
 // observability.observed_log_signal is emitted only by this producer; the
 // other four kinds are shared with the grafana, prometheus-mimir, and
 // tempo collectors for their own providers, and the grant's producer
@@ -113,8 +113,8 @@ func Check(g Grant, now time.Time) error {
 }
 
 // checkCoverage requires exactly the covered kind set, each at schema 1.0.0.
-// Extra kinds are denied: after cutover this producer owns only live
-// observed evidence, never declared kinds.
+// Extra kinds are denied: this producer owns only live observed evidence,
+// never declared kinds.
 func checkCoverage(kinds []KindGrant) error {
 	if len(kinds) != len(coveredKinds) {
 		return fmt.Errorf("%w: grant covers %d kinds, want %d", ErrDenied, len(kinds), len(coveredKinds))

@@ -1,8 +1,7 @@
 {
-  "issue": 8860,
   "collector_kind": "loki",
   "schema_version": "1.0.0",
-  "note": "Cutover comparison input for #8860 (#4047 gate, in-tree side). Each scope binds one claim to fixed generations and recorded kind counts. The #6710 compatibility harness reuses this pack: the live side is the oracle, the recorded expectation is the cutover comparison. ObservedAt stays fixed so every identity-bearing field is deterministic.",
+  "note": "Deterministic fixture pack binding each scope claim to fixed generations and expected fact kind counts. ObservedAt stays fixed so every identity-bearing field is deterministic.",
   "observed_at": "2026-10-01T12:00:00Z",
   "scopes": [
     {

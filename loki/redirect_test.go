@@ -18,7 +18,6 @@ import (
 // (nil-injected) HTTP client refuses redirects so a misconfigured or
 // hostile Loki endpoint cannot forward the bearer token or the
 // X-Scope-OrgID tenant header to a host the operator never configured.
-// Regression coverage for eshu-hq/eshu-collector-loki#69.
 func TestDefaultHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	t.Parallel()
 

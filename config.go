@@ -69,8 +69,7 @@ type configError struct {
 func (e configError) Error() string { return e.msg }
 
 // rawTarget is one Loki API target as it appears under `config.targets` in
-// the activation file. Field names mirror the in-tree collector's target
-// JSON (go/cmd/collector-loki in eshu-hq/eshu).
+// the activation file.
 type rawTarget struct {
 	ScopeID                string   `json:"scope_id"`
 	InstanceID             string   `json:"instance_id"`
@@ -109,8 +108,7 @@ type rawConfig struct {
 
 // Config is the validated activation config: mapped Loki targets plus the
 // result byte bound. Semantic target validation (required scope, instance,
-// base URL, limit bounds) stays with loki.NewClaimedSource at Handle time,
-// mirroring the in-tree layering.
+// base URL, limit bounds) stays with loki.NewClaimedSource at Handle time.
 type Config struct {
 	// Targets are the mapped Loki API targets, in activation order.
 	Targets []loki.TargetConfig
@@ -160,9 +158,9 @@ func ParseConfig(raw map[string]any, getenv func(string) string) (Config, error)
 	return Config{Targets: targets, MaxResultBytes: maxResult}, nil
 }
 
-// mapTarget resolves one raw target the way the in-tree collector does:
-// token_env and tenant_id_env name environment variables, durations parse as
-// Go durations, and slices are trimmed of blanks.
+// mapTarget resolves one raw target: token_env and tenant_id_env name
+// environment variables, durations parse as Go durations, and slices are
+// trimmed of blanks.
 func mapTarget(target rawTarget, getenv func(string) string) (loki.TargetConfig, error) {
 	token, err := optionalEnvValue(target.TokenEnv, getenv, "token_env", FailureClassCredentialMissing)
 	if err != nil {

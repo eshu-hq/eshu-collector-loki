@@ -15,7 +15,7 @@ import (
 // merge commit of eshu-hq/.github, resolved from the tag and read out of
 // band. Tests that reason about reusable behavior derive from this pin, so
 // a pin move fails them until the new body is re-verified.
-const wantUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
+const wantUses = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c"
 
 // callerJobs are the only jobs the thin caller may define. The org lane
 // names (lint, test, race, shell, image, boundary, govulncheck, gosec,
@@ -42,6 +42,8 @@ func gate(expr string) string { return "${{ " + expr + " }}" }
 var effectiveLanes = map[string]string{
 	"run-lint":               gate(gateGoMisc),
 	"run-test":               gate(gateTest),
+	"run-conformance":        gate("github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'"),
+	"conformance-command":    "go test ./... -run TestProducerFixtureConformance -count=1",
 	"run-race":               gate(gateGoMisc),
 	"run-shell":              gate("github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true'"),
 	"run-image":              gate(gateImage),
@@ -228,7 +230,7 @@ func scanFailureProblems(gateExpr string, failOnFindings bool) []string {
 
 // TestScanLanesFailLoudOnSchedule keeps the govulncheck and gosec promise:
 // Go and dependency changes scan, scheduled runs always scan, and gosec
-// findings fail red on both pull requests and scheduled runs (issue #14).
+// findings fail red on both pull requests and scheduled runs.
 // The reusable fails govulncheck loud by construction and fails gosec under
 // gosec-fail-on-findings: true.
 func TestScanLanesFailLoudOnSchedule(t *testing.T) {
@@ -239,7 +241,7 @@ func TestScanLanesFailLoudOnSchedule(t *testing.T) {
 	vuln := fmt.Sprint(lanes.With["run-govulncheck"])
 	sec := fmt.Sprint(lanes.With["run-gosec"])
 	failGate := fmt.Sprint(lanes.With["gosec-fail-on-findings"])
-	// Issue #14: gosec SARIF finding count is blocking on PRs and scheduled runs.
+	// gosec SARIF finding count is blocking on PRs and scheduled runs.
 	if failGate != "true" {
 		t.Errorf("gosec-fail-on-findings = %q, want %q (gosec must block PRs and scheduled runs)", failGate, "true")
 	}

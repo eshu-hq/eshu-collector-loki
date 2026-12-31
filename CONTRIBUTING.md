@@ -13,7 +13,7 @@ You need Go (see `go.mod`), `golangci-lint` v2.13.0, and Docker for the
 image lane.
 
 ```sh
-make ci   # lint + test + race, the whole local contract
+make ci   # lint + test + race + conformance script, the whole local contract
 ```
 
 `make lint` runs `go vet`, whole-repo `golangci-lint run` (config in

@@ -11,13 +11,13 @@ flowchart LR
     C --> D["Eshu core"]
 ```
 
-In words: Loki answers, this collector translates, the host checks the result, and core decides what gets stored. The host drives everything one claim at a time. (A claim is one bounded unit of work, if you're new to the vocabulary.)
+Loki answers metadata queries, this collector translates them into facts, the extension host validates the result, and Eshu core decides what gets stored. The host invokes the collector one claim (one bounded unit of work) at a time.
 
-## When this earns its keep
+## When to use this collector
 
-Use it when you want Eshu to know which log labels, series, and ruler rules a Loki target really serves right now, not just what a config file promised last quarter.
+Use this collector when you want Eshu to observe which log labels, series, ruler rules, and active alerts a Loki target currently serves, rather than relying only on static configuration.
 
-Don't use it to search logs, export log content, or run LogQL for people. It only reads metadata endpoints, and it writes nothing back to Loki.
+Do not use it to search logs, export log content, or run arbitrary LogQL queries. It reads metadata endpoints only and writes nothing back to Loki.
 
 ## Quickest path to a running collector
 
@@ -45,14 +45,39 @@ Use the smallest read-only credential your Loki deployment supports. The HTTP tr
 
 Full credential and target details live in [docs/reference/configuration.md](docs/reference/configuration.md).
 
+## CLI modes and runtime environment
+
+The binary supports two modes:
+
+- **Serve one claim (default / `--sdk-stdio`)**: reads one `collector-sdk/v1alpha1` `Request` JSON document from `stdin`, writes one `collector.Result` JSON document to `stdout`, and logs structured JSON to `stderr`.
+- **Stage binary and manifest (`seed`)**: copies the binary (`0755`) and embedded `manifest.yaml` (`0644`) into the host directory for init-container deployments:
+  ```bash
+  /usr/local/bin/collector seed --dest DIR [--image-ref REPO@sha256:DIGEST]
+  ```
+  - `--dest DIR`: target directory where `collector` and `manifest.yaml` are written atomically and idempotently.
+  - `--image-ref REPO@sha256:DIGEST`: optional digest-pinned image reference stamped into `manifest.yaml` (takes precedence over `COLLECTOR_IMAGE_REF`).
+
+| Environment variable | Purpose |
+| --- | --- |
+| `COLLECTOR_IMAGE_REF` | Fallback digest-pinned `REPO@sha256:DIGEST` for `seed` when `--image-ref` is not passed. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional OTLP collector endpoint for bounded span export (`collector.claimed_run`, `loki.observe`, `loki.fetch`); disabled when unset. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | OTLP transport protocol: `grpc` (default) or `http/protobuf`. |
+| `OTEL_EXPORTER_OTLP_INSECURE` | Set `true` to disable TLS for bare `host:port` OTLP endpoints (`http://` endpoints disable TLS automatically). |
+| `TRACEPARENT` | Fallback W3C `traceparent` header when `request.trace_context` is absent. |
+| `TRACESTATE` | Optional fallback W3C `tracestate` header used alongside `TRACEPARENT`. |
+
+See [docs/reference/telemetry.md](docs/reference/telemetry.md) and [docs/guides/operations.md](docs/guides/operations.md) for the full telemetry and seeding contracts.
+
 ## Where to read next
 
 | You're trying to… | Open |
 | --- | --- |
+| get started with smoke testing, seeding, and activation | [docs/getting-started/README.md](docs/getting-started/README.md) |
 | understand what a claim turns into | [docs/architecture/README.md](docs/architecture/README.md) |
+| inspect emitted fact kinds and SDK pins | [docs/reference/facts.md](docs/reference/facts.md) |
 | fill in an activation file | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | inspect metrics, spans, and stderr logs | [docs/reference/telemetry.md](docs/reference/telemetry.md) |
-| run, ship, or debug the thing | [docs/guides/operations.md](docs/guides/operations.md) |
+| run, deploy, or troubleshoot the collector | [docs/guides/operations.md](docs/guides/operations.md) |
 | browse diagrams and auth flow | [docs/diagrams/README.md](docs/diagrams/README.md) |
 | browse decisions (ADRs) | [docs/decisions/README.md](docs/decisions/README.md) |
 | browse central Eshu platform docs | [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) |
@@ -76,7 +101,7 @@ If a fact kind ever changes, the manifest and [docs/architecture/README.md](docs
 
 ## Developing
 
-One line version: run `make ci` before you push, and let [docs/guides/operations.md](docs/guides/operations.md) fill in the rest.
+Run `make ci` before you push, and run `go test -v -count=1 -run TestProducerFixtureConformance ./...` to verify the committed producer fixture and digest pin against live loopback collection. See [docs/guides/operations.md](docs/guides/operations.md) for the full local build and release workflow.
 
 ## Contributing, security, license
 

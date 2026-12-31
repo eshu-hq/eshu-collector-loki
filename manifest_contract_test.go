@@ -13,8 +13,7 @@ import (
 // TestManifestMatchesTheCodeContract proves manifest.yaml and Contract() name
 // the same five manifest-owned kinds in the same order, with the same
 // schema versions, source confidence, and payload schema reference, so a
-// manifest edit cannot drift from the full emission (eshu-hq/eshu#9202
-// satellite release v0.1.2).
+// manifest edit cannot drift from the declared emission contract.
 func TestManifestMatchesTheCodeContract(t *testing.T) {
 	t.Parallel()
 

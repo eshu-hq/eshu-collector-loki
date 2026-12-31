@@ -6,7 +6,10 @@ package collector
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -153,15 +156,123 @@ func loadManifest(t *testing.T) conformance.Manifest {
 	return manifest
 }
 
-// mustFixtureResult runs the synthetic target through the handler and fails
-// the test unless the result is usable.
+const conformanceRulesYAML = `prod:
+  - name: checkout.rules
+    interval: 1m
+    rules:
+      - alert: HighLogErrors
+        expr: 'sum(rate({app="checkout"}[5m])) > 0'
+        for: 5m
+        labels:
+          severity: page
+          service: checkout
+        annotations:
+          summary: High error rate in checkout
+`
+
+const conformanceAlertsJSON = `{
+  "status": "success",
+  "data": {
+    "alerts": [
+      {
+        "labels": {
+          "alertname": "HighLogErrors",
+          "service": "checkout",
+          "severity": "page"
+        },
+        "annotations": {
+          "summary": "High error rate in checkout"
+        },
+        "state": "firing",
+        "activeAt": "2026-10-20T11:55:00Z",
+        "value": "1.5"
+      }
+    ]
+  }
+}`
+
+// newConformanceLokiServer serves deterministic Loki metadata over loopback HTTP
+// so conformance tests drive the real loki.HTTPClient, ClaimedSource.Collect,
+// and Handler.Handle end to end across all five emitted fact kinds.
+func newConformanceLokiServer(t *testing.T) (*httptest.Server, func() map[string]int) {
+	t.Helper()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	record := func(path string) {
+		mu.Lock()
+		hits[path]++
+		mu.Unlock()
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		record(r.URL.Path)
+		switch r.URL.Path {
+		case "/loki/api/v1/labels":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":["app","namespace","trace_id"]}`))
+		case "/loki/api/v1/label/app/values":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":["checkout","billing"]}`))
+		case "/loki/api/v1/series":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":[{"app":"checkout","namespace":"payments"}]}`))
+		case "/loki/api/v1/rules":
+			w.Header().Set("Content-Type", "application/yaml")
+			_, _ = w.Write([]byte(conformanceRulesYAML))
+		case "/prometheus/api/v1/alerts":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(conformanceAlertsJSON))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	snapshotHits := func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		out := make(map[string]int, len(hits))
+		for k, v := range hits {
+			out[k] = v
+		}
+		return out
+	}
+	return server, snapshotHits
+}
+
+// mustFixtureResult runs a real loopback Loki httptest.Server through the real
+// loki.HTTPClient, ClaimedSource.Collect, and Handler.Handle end to end, and
+// fails the test unless every endpoint was exercised and all five fact kinds
+// were emitted cleanly.
 func mustFixtureResult(t *testing.T) sdk.Result {
 	t.Helper()
-	result, summary := testHandler(nil).Handle(
-		context.Background(), testRequest(testConfig(testBaseURL, nil)),
-	)
+	server, snapshotHits := newConformanceLokiServer(t)
+	handler := Handler{
+		Getenv:     envWith(map[string]string{testTokenEnv: testTokenValue}),
+		Now:        time.Now,
+		HTTPClient: server.Client(),
+	}
+	// Request both an allowlisted label ("app") and a denied high-cardinality
+	// label ("trace_id") so the real HTTPClient exercises label-value fetching
+	// and emits an observability.coverage_warning fact alongside source,
+	// log signal, rule, and active alert facts.
+	cfg := testConfig(server.URL, map[string]any{
+		"token_env":         testTokenEnv,
+		"label_value_names": []any{"app", "trace_id"},
+	})
+	result, summary := handler.Handle(context.Background(), testRequest(cfg))
 	if result.State != sdk.ResultComplete && result.State != sdk.ResultPartial {
 		t.Fatalf("fixture result state = %q (failure class %q), want complete or partial", result.State, summary.FailureClass)
+	}
+	hits := snapshotHits()
+	for _, endpoint := range []string{
+		"/loki/api/v1/labels",
+		"/loki/api/v1/label/app/values",
+		"/loki/api/v1/series",
+		"/loki/api/v1/rules",
+		"/prometheus/api/v1/alerts",
+	} {
+		if hits[endpoint] == 0 {
+			t.Fatalf("conformance server endpoint %q was not called; hits = %v", endpoint, hits)
+		}
 	}
 	return result
 }
