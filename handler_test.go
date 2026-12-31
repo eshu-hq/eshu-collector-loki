@@ -20,9 +20,8 @@ import (
 
 // TestHandleServesACompleteResult proves one claim against the stub target
 // returns every manifest-owned kind, echoes the claim, and passes the
-// published SDK validator on the unfiltered handler result. The full
-// five-kind emission (eshu-hq/eshu#9202 satellite release v0.1.2) is
-// validated as emitted; live re-proof stays pending (NOT_CHECKED here).
+// published SDK validator on the unfiltered handler result across all five
+// emitted fact kinds.
 func TestHandleServesACompleteResult(t *testing.T) {
 	t.Parallel()
 

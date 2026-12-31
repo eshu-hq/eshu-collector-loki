@@ -199,7 +199,7 @@ func readCIWorkflow(t *testing.T) workflowFile {
 }
 
 // golangCIExclusionProblems returns every way a golangci-lint config breaks
-// the zero-exclusion contract (#21, #59): neither linters.exclusions nor
+// the zero-exclusion contract: neither linters.exclusions nor
 // formatters.exclusions may be present. In golangci-lint v2 both surfaces
 // suppress checks (formatters.exclusions.paths silences gofumpt on the
 // matched files), so the contract covers both.
@@ -225,7 +225,7 @@ func golangCIExclusionProblems(raw []byte) []string {
 	return problems
 }
 
-// TestGolangCIConfigHasNoExclusions keeps the zero-exclusion contract (#21):
+// TestGolangCIConfigHasNoExclusions keeps the zero-exclusion contract:
 // .golangci.yml must not re-introduce exclusion presets or rules.
 func TestGolangCIConfigHasNoExclusions(t *testing.T) {
 	t.Parallel()
@@ -242,9 +242,8 @@ func TestGolangCIConfigHasNoExclusions(t *testing.T) {
 // TestGolangCIConfigDetectsExclusions pins the exclusion gate against
 // suppression on either surface: the clean .golangci.yml passes, and
 // configs that re-introduce linters.exclusions or formatters.exclusions
-// must fail. formatters.exclusions.paths is the live bypass from #59
-// review: before this test it passed the gate while silently suppressing
-// gofumpt on the matched files.
+// must fail, including formatters.exclusions.paths, which would otherwise
+// silently suppress gofumpt on matched files.
 func TestGolangCIConfigDetectsExclusions(t *testing.T) {
 	t.Parallel()
 

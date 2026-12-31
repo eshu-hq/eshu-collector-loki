@@ -24,9 +24,8 @@ process:
   # needs more than the 4 MiB default result.
   stdout_limit_bytes: 4194304
 config:
-  # Exactly the in-tree collector's target keys (go/cmd/collector-loki in
-  # eshu-hq/eshu). A claim for any other scope fails; the collector serves
-  # every enabled target in this list.
+  # Target entries served by this collector. A claim for any other scope
+  # returns retryable; the collector serves every enabled target in this list.
   targets:
     - scope_id: loki:tenant:example
       instance_id: example

@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
-// TestCollectLabelsFailureCarriesEndpointToken proves issue #8258: a failed
-// label fetch must record its bounded endpoint token so failure_operation
-// carries the endpoint (list_labels), not the claim-stage fallback.
+// TestCollectLabelsFailureCarriesEndpointToken proves that a failed label
+// fetch records its bounded endpoint token so failure_operation carries the
+// endpoint (list_labels), not the claim-stage fallback.
 func TestCollectLabelsFailureCarriesEndpointToken(t *testing.T) {
 	t.Parallel()
 

@@ -13,12 +13,9 @@ import (
 	"time"
 )
 
-// Golden vectors cut from the in-tree constructors at the merged prep
-// (eshu-hq/eshu 55d35e04bf, #9157) by running the in-tree parity harness
-// against testdata/8860-parity-loki.json. These pin the extracted producer
-// to byte-identical emission behavior: any change to stable keys,
-// fingerprinting, or payload bytes breaks this test. Regenerate only from
-// the in-tree constructors, never from this package's own output.
+// Golden vectors recorded against testdata/parity-loki.json. These pin the
+// producer to byte-identical emission behavior: any change to stable keys,
+// fingerprinting, or payload bytes breaks this test.
 const (
 	goldenTenantFingerprint = "sha256:3a04c5d29101b4160a401683829f6e1dee38501d745caedd9ca715f6def13c70"
 
@@ -89,10 +86,9 @@ type parityScope struct {
 	ExpectedKinds    map[string]int  `json:"expected_kinds"`
 }
 
-// parityPack is the recorded cutover comparison input, byte-identical to
-// the in-tree testdata/8860-parity-loki.json (#8860, #4047 gate input).
+// parityPack is the recorded deterministic comparison input loaded from
+// testdata/parity-loki.json.
 type parityPack struct {
-	Issue         int           `json:"issue"`
 	CollectorKind string        `json:"collector_kind"`
 	SchemaVersion string        `json:"schema_version"`
 	Scopes        []parityScope `json:"scopes"`
@@ -101,9 +97,9 @@ type parityPack struct {
 func loadParityPack(t *testing.T) parityPack {
 	t.Helper()
 
-	raw, err := os.ReadFile(filepath.Join("testdata", "8860-parity-loki.json"))
+	raw, err := os.ReadFile(filepath.Join("testdata", "parity-loki.json"))
 	if err != nil {
-		t.Fatalf("ReadFile(8860-parity-loki.json) error = %v, want nil", err)
+		t.Fatalf("ReadFile(parity-loki.json) error = %v, want nil", err)
 	}
 	var pack parityPack
 	if err := json.Unmarshal(raw, &pack); err != nil {
@@ -231,7 +227,7 @@ func TestExtractionPrepGoldenVectors(t *testing.T) {
 		},
 	}
 	if got := fingerprint("tenant-prod"); got != goldenTenantFingerprint {
-		t.Errorf("fingerprint(tenant) = %q, want in-tree golden %q", got, goldenTenantFingerprint)
+		t.Errorf("fingerprint(tenant) = %q, want golden %q", got, goldenTenantFingerprint)
 	}
 	for _, ps := range pack.Scopes {
 		res := collectParityResult(t, ps, parityClaimedSource(t, ps, parityCollectionResult(ps)))
@@ -240,7 +236,7 @@ func TestExtractionPrepGoldenVectors(t *testing.T) {
 		}
 		for i, want := range wantKeys[ps.Name] {
 			if res.facts()[i].StableKey != want {
-				t.Errorf("scope %s fact[%d] StableKey = %q, want in-tree golden %q", ps.Name, i, res.facts()[i].StableKey, want)
+				t.Errorf("scope %s fact[%d] StableKey = %q, want golden %q", ps.Name, i, res.facts()[i].StableKey, want)
 			}
 		}
 		counts := res.countByKind()
@@ -276,7 +272,7 @@ func TestExtractionPrepGoldenLabelSetPayload(t *testing.T) {
 			t.Fatalf("json.Marshal(label_set payload) error = %v", err)
 		}
 		if string(raw) != goldenLabelSetPayload {
-			t.Errorf("label_set payload bytes differ from in-tree golden:\n got: %s\nwant: %s", string(raw), goldenLabelSetPayload)
+			t.Errorf("label_set payload bytes differ from golden:\n got: %s\nwant: %s", string(raw), goldenLabelSetPayload)
 		}
 	}
 	if !found {

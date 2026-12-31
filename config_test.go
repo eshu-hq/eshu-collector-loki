@@ -39,7 +39,7 @@ func withLimits(overrides map[string]any, maxResult int) map[string]any {
 }
 
 // TestParseConfigDefaultsAndMapping proves the minimal config resolves the
-// in-tree defaults and the full config maps every in-tree target field.
+// default limits and the full config maps every target field.
 func TestParseConfigDefaultsAndMapping(t *testing.T) {
 	t.Parallel()
 
@@ -107,7 +107,7 @@ func TestParseConfigDefaultsAndMapping(t *testing.T) {
 }
 
 // TestParseConfigPrefersTenantEnvOverLiteral proves the env reference wins
-// when both are set, mirroring the in-tree override rule.
+// when both are set.
 func TestParseConfigPrefersTenantEnvOverLiteral(t *testing.T) {
 	t.Parallel()
 

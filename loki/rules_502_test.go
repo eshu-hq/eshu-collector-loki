@@ -13,12 +13,12 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
-// TestCollectRules502DegradesToUnsupportedWarning mirrors eshu-hq/eshu#8860:
-// the ruler-backed GET /loki/api/v1/rules answers 502 Bad Gateway on
-// deployments without a ruler (the gateway has no ruler backend to proxy),
-// so a 502 from that endpoint alone must degrade to an unsupported-rule
-// warning -- identical to the 404/405 path -- instead of failing the whole
-// collection. Labels/series behavior is unchanged.
+// TestCollectRules502DegradesToUnsupportedWarning proves that when the
+// ruler-backed GET /loki/api/v1/rules answers 502 Bad Gateway on deployments
+// without a ruler (the gateway has no ruler backend to proxy), a 502 from
+// that endpoint alone degrades to an unsupported-rule warning -- identical to
+// the 404/405 path -- instead of failing the whole collection. Labels/series
+// behavior is unchanged.
 func TestCollectRules502DegradesToUnsupportedWarning(t *testing.T) {
 	t.Parallel()
 

@@ -92,7 +92,7 @@ func testDeps() deps {
 // end through the command: one Request in, one valid Result out, health on
 // standard error without the URL. The stub yields observed_log_signal and
 // source_instance facts; the unfiltered result passes SDK validation against
-// the widened Contract (live re-proof stays pending, NOT_CHECKED here).
+// the declared Contract.
 func TestRunServesOneRequestAsOneResult(t *testing.T) {
 	t.Parallel()
 

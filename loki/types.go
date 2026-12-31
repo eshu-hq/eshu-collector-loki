@@ -123,10 +123,10 @@ const (
 )
 
 // EnvelopeContext carries durable fact-envelope identity for Loki facts.
-// Fencing stays host-enforced from claim.fencing_token at cutover: there is
-// intentionally no fencing counterpart in this emission half.
-// SourceURI carries the target base URL because the collector-sdk Fact wire
-// shape requires source_ref.uri; the in-tree envelope has no URI counterpart.
+// Fencing stays host-enforced from claim.fencing_token: there is
+// intentionally no fencing counterpart in this emission layer.
+// SourceURI carries the target base URL required by the collector-sdk Fact
+// wire shape for source_ref.uri.
 type EnvelopeContext struct {
 	ScopeID             string
 	GenerationID        string

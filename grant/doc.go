@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package grant enforces the core-issued producer grant at the emission
-// edge of the extracted Loki collector.
+// edge of the Loki collector.
 //
 // The host delivers a core-issued grant per claim: producer
 // dev.eshu.collector.loki, version 0.2.0, scope loki, covering the five

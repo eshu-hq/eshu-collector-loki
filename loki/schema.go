@@ -11,17 +11,13 @@ import (
 )
 
 // SchemaVersionV1 is the first observability evidence schema. All five
-// emitted kinds are at 1.0.0 today (EXTRACTION_PREP census §4 in
-// eshu-hq/eshu, go/internal/collector/observability/loki).
+// emitted kinds carry version 1.0.0.
 //
-// P1 SDK GAP: the published factschema v0.1.0-rc.21 module exposes the fact
-// kind strings (factschema.FactKindObservability*) and the contract payload
-// encoders, but no per-kind schema-version map and no ValidateSchemaVersion
-// admission helper (compare go/internal/facts/observability.go
-// ObservabilitySchemaVersion and schema_version.go ValidateSchemaVersion in
-// eshu-hq/eshu). Until the SDK gains that helper, this producer carries the
-// locked version locally and fails closed on anything else. Do NOT widen
-// this map without a core-qualified SDK pin.
+// The pinned factschema v0.2.0 module exposes the fact kind strings
+// (factschema.FactKindObservability*) and the contract payload encoders, but
+// no per-kind schema-version map or validation helper. Until the SDK provides
+// that helper, this producer carries the locked version locally and fails
+// closed on anything else. Do not widen this map without a qualified SDK pin.
 const SchemaVersionV1 = "1.0.0"
 
 // KindSourceInstance identifies one configured Loki source.

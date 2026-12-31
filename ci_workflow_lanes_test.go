@@ -228,7 +228,7 @@ func scanFailureProblems(gateExpr string, failOnFindings bool) []string {
 
 // TestScanLanesFailLoudOnSchedule keeps the govulncheck and gosec promise:
 // Go and dependency changes scan, scheduled runs always scan, and gosec
-// findings fail red on both pull requests and scheduled runs (issue #14).
+// findings fail red on both pull requests and scheduled runs.
 // The reusable fails govulncheck loud by construction and fails gosec under
 // gosec-fail-on-findings: true.
 func TestScanLanesFailLoudOnSchedule(t *testing.T) {
@@ -239,7 +239,7 @@ func TestScanLanesFailLoudOnSchedule(t *testing.T) {
 	vuln := fmt.Sprint(lanes.With["run-govulncheck"])
 	sec := fmt.Sprint(lanes.With["run-gosec"])
 	failGate := fmt.Sprint(lanes.With["gosec-fail-on-findings"])
-	// Issue #14: gosec SARIF finding count is blocking on PRs and scheduled runs.
+	// gosec SARIF finding count is blocking on PRs and scheduled runs.
 	if failGate != "true" {
 		t.Errorf("gosec-fail-on-findings = %q, want %q (gosec must block PRs and scheduled runs)", failGate, "true")
 	}
