@@ -75,6 +75,9 @@ func TestManifestReleaseProvenance(t *testing.T) {
 		if !digestPattern.MatchString(artifact.Image) {
 			t.Fatalf("artifact image %q is not digest-pinned", artifact.Image)
 		}
+		if strings.HasSuffix(artifact.Image, "@sha256:"+strings.Repeat("0", 64)) {
+			t.Fatalf("artifact image %q must not use the all-zero placeholder digest", artifact.Image)
+		}
 	}
 	if len(manifest.Spec.EmittedFacts) == 0 {
 		t.Fatal("manifest declares no emitted facts")

@@ -68,8 +68,12 @@ func TestSeedStampsTheDeployedImageRef(t *testing.T) {
 			t.Fatalf("image lines = %v, want the stamped ref", got)
 		}
 		stamped, _ := os.ReadFile(filepath.Join(dest, "manifest.yaml"))
-		want := strings.Replace(string(collector.ManifestYAML()),
-			"ghcr.io/eshu-hq/eshu-collector-loki@sha256:"+strings.Repeat("0", 64), refA, 1)
+		imageLine := regexp.MustCompile(`(?m)^(\s*image:\s*)(\S+)$`)
+		match := imageLine.FindSubmatch(collector.ManifestYAML())
+		if len(match) != 3 {
+			t.Fatal("artifact image line was not found in embedded manifest")
+		}
+		want := strings.Replace(string(collector.ManifestYAML()), string(match[2]), refA, 1)
 		if string(stamped) != want {
 			t.Fatalf("stamping changed more than the artifact image line:\n%s", stamped)
 		}
