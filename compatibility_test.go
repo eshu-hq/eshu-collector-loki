@@ -16,7 +16,7 @@ import (
 
 // supportedCoreRange is the manifest compatibleCore this collector pins for
 // compatibility with eshu-sdk/collector v0.6.1.
-const supportedCoreRange = ">=0.0.5 <0.2.0"
+const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned eshu-sdk/collector
 // v0.6.1 protocol, real manifest.yaml, and end-to-end HTTP collection across
@@ -32,8 +32,13 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if manifest.Spec.Runtime.SDKProtocol != sdk.ProtocolVersionV1Alpha1 {
 		t.Fatalf("SDKProtocol = %q, want %q", manifest.Spec.Runtime.SDKProtocol, sdk.ProtocolVersionV1Alpha1)
 	}
-	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
-		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
+	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.1") {
+		t.Fatalf("pinned range %q must cover supported core 0.1.1", manifest.Spec.CompatibleCore)
+	}
+	for _, unsupported := range []string{"0.1.0", "0.2.0"} {
+		if !hostRejectsCoreRange(manifest.Spec.CompatibleCore, unsupported) {
+			t.Fatalf("pinned range %q must reject core %s", manifest.Spec.CompatibleCore, unsupported)
+		}
 	}
 	result := mustFixtureResult(t)
 	byKind := factsByKind(result)
@@ -50,12 +55,7 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if len(schemas) != len(wantKinds) {
 		t.Fatalf("loaded payload schemas = %d, want %d", len(schemas), len(wantKinds))
 	}
-	report := conformance.Run(conformance.Request{
-		Manifest:       manifest,
-		Fixtures:       []sdk.Result{result},
-		Mode:           conformance.ModeFixture,
-		PayloadSchemas: schemas,
-	})
+	report := conformance.Run(coreGrantedRequest(manifest, schemas, result))
 	if !report.OK() {
 		t.Fatalf("supported pair findings = %#v, want passed", report.Findings)
 	}
@@ -96,12 +96,7 @@ func TestConformancePayloadSchemaRejectsMalformedPayloads(t *testing.T) {
 			if !replaced {
 				t.Fatalf("end-to-end fixture missing fact kind %q", kind)
 			}
-			report := conformance.Run(conformance.Request{
-				Manifest:       manifest,
-				Fixtures:       []sdk.Result{corrupted},
-				Mode:           conformance.ModeFixture,
-				PayloadSchemas: schemas,
-			})
+			report := conformance.Run(coreGrantedRequest(manifest, schemas, corrupted))
 			if report.OK() {
 				t.Fatalf("invalid %q payload: report OK = true, want failed", kind)
 			}
@@ -125,12 +120,7 @@ func TestConformancePayloadSchemaRejectsMalformedPayloads(t *testing.T) {
 		if !mutated {
 			t.Fatalf("end-to-end fixture missing %q fact", FactKinds()[0])
 		}
-		report := conformance.Run(conformance.Request{
-			Manifest:       manifest,
-			Fixtures:       []sdk.Result{corrupted},
-			Mode:           conformance.ModeFixture,
-			PayloadSchemas: schemas,
-		})
+		report := conformance.Run(coreGrantedRequest(manifest, schemas, corrupted))
 		if report.OK() {
 			t.Fatal("mutated payload missing required field: report OK = true, want failed")
 		}
@@ -169,32 +159,44 @@ func cloneResult(in sdk.Result) sdk.Result {
 }
 
 // TestCompatibilityMatrixRejectsUnsupportedVersions proves the harness fails
-// closed on an unknown wire protocol, an unversioned fact kind, and a
-// manifest whose core range no longer covers the running core.
+// closed on an unknown wire protocol, an unversioned fact kind, a manifest that
+// omits the reducer phase core trusts, and a manifest whose core range no
+// longer covers the running core.
 func TestCompatibilityMatrixRejectsUnsupportedVersions(t *testing.T) {
 	t.Parallel()
 
 	manifest := loadManifestForMatrix(t)
+	schemas := payloadSchemas(t, manifest)
 	complete := mustFixtureResult(t)
 
 	unsupportedProtocol := complete
 	unsupportedProtocol.ProtocolVersion = "collector-sdk/v9alpha9"
-	if report := conformance.Run(conformance.Request{Manifest: manifest, Fixtures: []sdk.Result{unsupportedProtocol}, Mode: conformance.ModeFixture}); report.OK() {
+	if report := conformance.Run(coreGrantedRequest(manifest, schemas, unsupportedProtocol)); report.OK() {
 		t.Fatal("unsupported protocol: report OK = true, want failed")
+	} else if !hasFinding(report, conformance.FindingFixtureContractFailed) {
+		t.Fatalf("unsupported protocol findings = %#v, want %q", report.Findings, conformance.FindingFixtureContractFailed)
 	}
 
 	unversioned := loadManifestForMatrix(t)
 	unversioned.Spec.EmittedFacts[0].SchemaVersions = nil
-	if report := conformance.Run(conformance.Request{Manifest: unversioned, Fixtures: []sdk.Result{complete}, Mode: conformance.ModeFixture}); report.OK() {
+	if report := conformance.Run(coreGrantedRequest(unversioned, schemas, complete)); report.OK() {
 		t.Fatal("unversioned fact kind: report OK = true, want failed")
 	} else if !hasFinding(report, conformance.FindingManifestInvalid) {
 		t.Fatalf("unversioned findings = %#v, want manifest_invalid", report.Findings)
 	}
 
+	missingPhase := loadManifestForMatrix(t)
+	missingPhase.Spec.ConsumerContracts.Reducer.Phases = nil
+	if report := conformance.Run(coreGrantedRequest(missingPhase, schemas, complete)); report.OK() {
+		t.Fatal("missing reducer phase: report OK = true, want failed")
+	} else if !hasFinding(report, conformance.FindingMissingReducerConsumer) {
+		t.Fatalf("missing reducer phase findings = %#v, want %q", report.Findings, conformance.FindingMissingReducerConsumer)
+	}
+
 	futureCore := loadManifestForMatrix(t)
 	futureCore.Spec.CompatibleCore = ">=9.0.0 <10.0.0"
-	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.0") {
-		t.Fatal("future core range must not cover running core 0.1.0")
+	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.1") {
+		t.Fatal("future core range must not cover running core 0.1.1")
 	}
 }
 

@@ -95,7 +95,7 @@ The files the docs keep pointing at: [config.example.yaml](config.example.yaml),
 
 If you remember one thing, make it this: shape, not content. The collector tells Eshu which labels, series, ruler rules, and active alerts exist, and it leaves log lines, raw LogQL, and tenant details out of every fact. When its view gets clipped, you'll see a coverage warning instead of silence. That's the contract, and the docs pages above fill in the how.
 
-Manifest version today is `0.2.0` for collector kind `loki`.
+Manifest version today is `0.2.1` for collector kind `loki`.
 You'll find the exact SDK pins and release flow in [docs/guides/operations.md](docs/guides/operations.md).
 If a fact kind ever changes, the manifest and [docs/architecture/README.md](docs/architecture/README.md) change together.
 

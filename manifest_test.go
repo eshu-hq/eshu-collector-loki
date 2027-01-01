@@ -5,76 +5,75 @@ package collector
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-collector-loki/grant"
 )
 
-var digestPattern = regexp.MustCompile(`@sha256:[A-Fa-f0-9]{64}$`)
+// manifestReducerPhase is the reducer domain core's fact-kind registry assigns
+// to every observability.* kind. Core conformance requires the manifest to
+// declare exactly the phases its authorized kinds feed.
+const manifestReducerPhase = "observability_coverage_correlation"
 
-// placeholderDigest is the artifact digest the repository manifest carries
-// permanently. manifest.yaml is go:embed'ed into the binary, so a digest
-// written into it would belong to an older build than the image that embeds
-// it. The deployed digest is stamped at deploy time by `collector seed
-// --image-ref` instead (README, "Image and seeding").
-const placeholderDigest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+var (
+	digestPattern          = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+	manifestVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
+)
 
-// isPlaceholderImage reports whether image names the placeholder digest.
-func isPlaceholderImage(image string) bool {
-	return strings.HasSuffix(image, "@"+placeholderDigest)
-}
-
-// TestPlaceholderImageGate pins the gate on both sides: the placeholder passes
-// and a real-looking digest fails.
-func TestPlaceholderImageGate(t *testing.T) {
+// TestArtifactDigestPattern pins the digest format on both sides: a full
+// lowercase sha256 digest passes, and a tag or malformed digest fails.
+func TestArtifactDigestPattern(t *testing.T) {
 	t.Parallel()
 
-	const repo = "ghcr.io/eshu-hq/eshu-collector-loki@"
-	if !isPlaceholderImage(repo + placeholderDigest) {
-		t.Fatal("the placeholder digest must pass the gate")
-	}
-	if isPlaceholderImage(repo + "sha256:" + strings.Repeat("a", 64)) {
-		t.Fatal("a real-looking digest must fail the gate")
+	const repo = "ghcr.io/eshu-hq/eshu-collector-loki"
+	hex := strings.Repeat("a1", 32)
+	for image, want := range map[string]bool{
+		repo + "@sha256:" + hex:                  true,
+		repo + "@sha256:" + hex[:63]:             false,
+		repo + "@sha256:" + hex + "0":            false,
+		repo + "@sha256:" + strings.ToUpper(hex): false,
+		repo + ":latest":                         false,
+	} {
+		if got := digestPattern.MatchString(image); got != want {
+			t.Errorf("digest pattern match for %q = %t, want %t", image, got, want)
+		}
 	}
 }
 
 // TestManifestReleaseProvenance proves releases are reproducible and the
 // component manifest is valid: every artifact is digest-pinned, the manifest
-// carries the supported core range and wire protocol, and every emitted fact
-// family is versioned with declared confidence.
+// carries the supported core range and wire protocol, every emitted fact
+// family is versioned with declared confidence, and the reducer phase names
+// the core domain that consumes these facts.
 func TestManifestReleaseProvenance(t *testing.T) {
 	t.Parallel()
 
 	manifest := loadManifest(t)
-	if strings.TrimSpace(manifest.APIVersion) == "" || strings.TrimSpace(manifest.Kind) == "" {
-		t.Fatal("manifest missing apiVersion/kind")
-	}
-	if strings.TrimSpace(manifest.Metadata.ID) == "" || strings.TrimSpace(manifest.Metadata.Version) == "" {
-		t.Fatal("manifest missing metadata id/version")
+	if manifest.APIVersion != "eshu.dev/v1alpha1" || manifest.Kind != "ComponentPackage" {
+		t.Fatalf("manifest apiVersion/kind = %q/%q, want eshu.dev/v1alpha1/ComponentPackage", manifest.APIVersion, manifest.Kind)
 	}
 	if manifest.Metadata.ID != ComponentID {
 		t.Fatalf("manifest id = %q, want %q", manifest.Metadata.ID, ComponentID)
+	}
+	if manifest.Metadata.Version != grant.Version || !manifestVersionPattern.MatchString(manifest.Metadata.Version) {
+		t.Fatalf("manifest version = %q, want semantic version %q", manifest.Metadata.Version, grant.Version)
+	}
+	if manifest.Spec.CompatibleCore != supportedCoreRange {
+		t.Fatalf("compatibleCore = %q, want %q", manifest.Spec.CompatibleCore, supportedCoreRange)
 	}
 	if len(manifest.Spec.Artifacts) == 0 {
 		t.Fatal("manifest declares no artifacts")
 	}
 	for _, artifact := range manifest.Spec.Artifacts {
-		if !digestPattern.MatchString(artifact.Image) {
-			t.Fatalf("artifact image %q is not digest-pinned", artifact.Image)
-		}
-		if strings.Contains(artifact.Image, ":latest") {
-			t.Fatalf("artifact image %q uses a mutable tag", artifact.Image)
-		}
-		// The artifact must live in this component's own GHCR repository.
+		// The artifact must live in this component's own GHCR repository and
+		// name a full digest, never a mutable tag.
 		if !strings.HasPrefix(artifact.Image, "ghcr.io/eshu-hq/eshu-collector-loki@sha256:") {
 			t.Fatalf("artifact image %q is not the eshu-collector-loki GHCR image", artifact.Image)
 		}
-		// The repository manifest names the placeholder, never a real digest:
-		// the manifest is embedded in the image, so a committed digest could
-		// only describe an older build. Deployments stamp the digest they
-		// pulled with `collector seed --image-ref REF@sha256:<digest>`.
-		if !isPlaceholderImage(artifact.Image) {
-			t.Fatalf("artifact image %q is not the placeholder digest: do not commit a real digest "+
-				"(the manifest is embedded in the image); stamp the deployed one with collector seed --image-ref", artifact.Image)
+		if !digestPattern.MatchString(artifact.Image) {
+			t.Fatalf("artifact image %q is not digest-pinned", artifact.Image)
 		}
 	}
 	if len(manifest.Spec.EmittedFacts) == 0 {
@@ -91,11 +90,10 @@ func TestManifestReleaseProvenance(t *testing.T) {
 			t.Fatalf("fact kind %q has no source confidence", family.Kind)
 		}
 	}
-	// These kinds are core-owned and feed real reducers, so the manifest must
-	// not claim the source_evidence_only:no_graph_truth phase, which would say
-	// the opposite. No phase is declared; the core grants decide consumption.
-	if phases := manifest.Spec.ConsumerContracts.Reducer.Phases; len(phases) != 0 {
-		t.Fatalf("manifest declares reducer phases %v, want none", phases)
+	// These kinds are core-owned and feed a real reducer domain, so the
+	// manifest names that domain and never source_evidence_only:no_graph_truth.
+	if got, want := manifest.Spec.ConsumerContracts.Reducer.Phases, []string{manifestReducerPhase}; !slices.Equal(got, want) {
+		t.Fatalf("consumerContracts.reducer.phases = %v, want %v", got, want)
 	}
 	if strings.TrimSpace(manifest.Spec.Telemetry.MetricsPrefix) == "" {
 		t.Fatal("manifest missing telemetry metrics prefix")

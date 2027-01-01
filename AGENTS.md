@@ -19,7 +19,7 @@ This repository contains `eshu-collector-loki`, a standalone Eshu component-exte
 ## Manifest and documentation parity
 
 - Keep `manifest.yaml`, `collector.go`, `grant/grant.go`, `docs/reference/facts.md`, and `docs/reference/telemetry.md` synchronized whenever fact kinds, versions, or telemetry contracts change.
-- Keep the all-zero placeholder digest in `manifest.yaml` (the manifest is embedded in the binary and stamped at deploy time by `collector seed --image-ref`).
+- Keep `manifest.yaml` pinned with a valid `@sha256:<64-hex>` GHCR digest (pinned to the published tag digest after release; deployments may also stamp a pulled digest via `collector seed --image-ref`).
 - Every non-test Go package must include a `doc.go` package comment.
 
 ## Code quality and verification

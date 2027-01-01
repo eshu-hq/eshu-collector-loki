@@ -93,6 +93,8 @@ func TestProducerFixtureConformance(t *testing.T) {
 			PayloadSchemas:          schemas,
 			Contract:                &contract,
 			Manifest:                &manifest,
+			CoreFacts:               trustedCoreFacts(manifest),
+			ReservedFactKinds:       FactKinds(),
 			HostRewrites:            map[string]string{server.URL: producerPlaceholderURL},
 			EnforcePlaceholderHosts: true,
 		},

@@ -5,7 +5,7 @@
 // edge of the Loki collector.
 //
 // The host delivers a core-issued grant per claim: producer
-// dev.eshu.collector.loki, version 0.2.0, scope loki, covering the five
+// dev.eshu.collector.loki, version 0.2.1, scope loki, covering the five
 // observed kinds at schema 1.0.0 with a bounded lifetime. The manifest
 // declares the same producer identity, version, scope, and kind set the
 // emission edge checks.
