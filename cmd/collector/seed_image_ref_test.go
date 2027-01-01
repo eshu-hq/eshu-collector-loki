@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -204,7 +205,12 @@ func TestSeedStampsEveryAcceptedRefShapeByteExactly(t *testing.T) {
 	t.Parallel()
 
 	digest := "@sha256:" + strings.Repeat("c3", 32)
-	placeholder := "ghcr.io/eshu-hq/eshu-collector-loki@sha256:" + strings.Repeat("0", 64)
+	imageLine := regexp.MustCompile(`(?m)^(\s*image:\s*)(\S+)$`)
+	match := imageLine.FindSubmatch(collector.ManifestYAML())
+	if len(match) != 3 {
+		t.Fatal("artifact image line was not found in embedded manifest")
+	}
+	embeddedRef := string(match[2])
 	for name, ref := range map[string]string{
 		"registry with port":   "localhost:5000/eshu-hq/loki" + digest,
 		"single segment":       "loki" + digest,
@@ -229,7 +235,7 @@ func TestSeedStampsEveryAcceptedRefShapeByteExactly(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := strings.Replace(string(collector.ManifestYAML()), placeholder, strings.TrimSuffix(ref, "\n"), 1)
+				want := strings.Replace(string(collector.ManifestYAML()), embeddedRef, strings.TrimSuffix(ref, "\n"), 1)
 				if string(got) != want {
 					t.Fatalf("seeded manifest differs from the embedded one beyond the image line:\n%s", got)
 				}

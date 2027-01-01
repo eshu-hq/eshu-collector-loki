@@ -22,7 +22,7 @@ The release image is `ghcr.io/eshu-hq/eshu-collector-loki`. Inside you'll find o
 
 Seed writes `DIR/collector` as a byte copy with mode 0755 and `DIR/manifest.yaml` with mode 0644. Run it twice and nothing bad happens: files that already match stay put, and changed files swap in atomically.
 
-The `--image-ref` flag, or the `COLLECTOR_IMAGE_REF` environment variable when the flag is absent, stamps the deployed digest into the seeded manifest. An image can't embed its own digest, so this is how the manifest learns it. The value must look like `repository@sha256:<64 hex digits>`. Anything else exits non-zero and writes nothing. Skip it entirely and the placeholder from `manifest.yaml` (an all-zero digest) goes out unchanged. After seeding, the host runs the seeded binary directly. It doesn't pull the image again per claim.
+The `--image-ref` flag, or the `COLLECTOR_IMAGE_REF` environment variable when the flag is absent, stamps the deployed digest into the seeded manifest. An image can't embed its own digest, so this is how the manifest learns it. The value must look like `repository@sha256:<64 hex digits>`. Anything else exits non-zero and writes nothing. Skip it entirely and the committed digest from `manifest.yaml` (either the pre-tag placeholder or the post-tag pinned release digest) goes out unchanged. After seeding, the host runs the seeded binary directly. It doesn't pull the image again per claim.
 
 Manifest identity, for your runbook: `dev.eshu.collector.loki`, version `0.2.1`, collector kind `loki`, platform `linux/amd64`, compatible core `>=0.1.1 <0.2.0`.
 
@@ -74,7 +74,7 @@ docker build -t eshu-collector-loki:local .
 
 CI in `.github/workflows/ci.yml` stays the authority, and `make ci` mirrors it locally, including `scripts/run-conformance.sh`.
 
-Releases run from `.github/workflows/release.yml` on pushes to `main` and on version tags. Nothing publishes from a pull request, and the workflow deploys nothing. A `main` push publishes moving `main`, `latest`, and `sha-<full-sha>` tags. A version tag must match `metadata.version` in `manifest.yaml` and point at the protected `main` head. The workflow builds `linux/amd64`, pushes `ghcr.io/eshu-hq/eshu-collector-loki:<tag>`, signs the digest with cosign (keyless), and attaches SLSA provenance plus an SPDX SBOM attestation. Copy the digest from the job summary into your activation, since no commit carries it. Keep the GHCR package public so activations can pull without a token.
+Releases run from `.github/workflows/release.yml` on pushes to `main` and on version tags. Nothing publishes from a pull request, and the workflow deploys nothing. A `main` push publishes moving `main`, `latest`, and `sha-<full-sha>` tags. A version tag must match `metadata.version` in `manifest.yaml` and point at the protected `main` head. The workflow builds `linux/amd64`, pushes `ghcr.io/eshu-hq/eshu-collector-loki:<tag>`, signs the digest with cosign (keyless), and attaches SLSA provenance plus an SPDX SBOM attestation. After tagging, pin the published digest in `manifest.yaml` via a follow-up PR for registry publication (or stamp the deployed digest at seed time via `collector seed --image-ref`). Keep the GHCR package public so activations can pull without a token.
 
 One trust caveat worth repeating in runbooks: plain `cosign sign` produces no Eshu trust annotations, so allowlist trust is the supported install mode today. Strict trust is a follow-up, not a switch you can flip yet.
 
