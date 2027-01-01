@@ -156,6 +156,43 @@ func loadManifest(t *testing.T) conformance.Manifest {
 	return manifest
 }
 
+// trustedCoreFacts builds the authorization snapshot core derives for this
+// component: every emitted kind is core-owned, granted to this collector kind
+// at schema 1.0.0, and consumed by the observability reducer domain. Phases
+// come from the test constant, never from the manifest under test.
+func trustedCoreFacts(manifest conformance.Manifest) *conformance.CoreFactContext {
+	trusted := &conformance.CoreFactContext{
+		ComponentID:      ComponentID,
+		ComponentVersion: manifest.Metadata.Version,
+	}
+	for _, kind := range FactKinds() {
+		trusted.Facts = append(trusted.Facts, conformance.CoreFactAuthorization{
+			Kind: kind,
+			Emissions: []conformance.CoreFactEmission{{
+				CollectorKind:  CollectorKind,
+				SchemaVersions: []string{loki.SchemaVersionV1},
+			}},
+			ReducerPhases:    []string{manifestReducerPhase},
+			PayloadSchemaRef: kind,
+		})
+	}
+	return trusted
+}
+
+// coreGrantedRequest is a conformance request for result under the trusted core
+// authorization the host supplies, so a failure names the defect under test
+// instead of missing authorization.
+func coreGrantedRequest(manifest conformance.Manifest, schemas map[string]json.RawMessage, result sdk.Result) conformance.Request {
+	return conformance.Request{
+		Manifest:          manifest,
+		CoreFacts:         trustedCoreFacts(manifest),
+		ReservedFactKinds: FactKinds(),
+		Fixtures:          []sdk.Result{result},
+		Mode:              conformance.ModeFixture,
+		PayloadSchemas:    schemas,
+	}
+}
+
 const conformanceRulesYAML = `prod:
   - name: checkout.rules
     interval: 1m
