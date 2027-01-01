@@ -15,7 +15,7 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-loki@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: ghcr.io/eshu-hq/eshu-collector-loki@sha256:8d7789104d7ae1fd8368437a2cf015318950358c496fc7702d3a92e5fc50e84e
   # The manifest owns all five observed kinds in emission order.
   # Co-install with the Tempo collector needs a host with grant-aware
   # sharing of the shared observability kinds. The emission edge still
